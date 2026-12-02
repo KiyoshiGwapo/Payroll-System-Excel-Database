@@ -1,0 +1,9 @@
+.venv/
+data/
+backups/
+exports/
+Temporary Files/
+__pycache__/
+*.pyc
+.pytest_cache/
+.superpowers/

@@ -1,0 +1,23 @@
+# Phase 3 rulings (binding for Tasks 3.1-3.4; controller decisions where the plan is silent)
+
+All money is Decimal. Use `payroll.domain.money.D` / `money`. Round with `money()` only at the value a function returns (never mid-formula). Periods are `payroll.domain.period_calc.Period`.
+
+## Models (Task 3.1, src/payroll/domain/models.py) — frozen dataclasses
+- Employee: employee_id:str, salary_type:str ("DAILY"|"MONTHLY"), schedule:str ("SEMI_MONTHLY"|"MONTHLY"), daily_rate:Decimal|None, monthly_salary:Decimal|None, salary_rule_id:str, sss_enabled:bool, philhealth_enabled:bool, pagibig_enabled:bool, tax_enabled:bool, pagibig_custom_ee:Decimal|None, date_hired:date|None, date_separated:date|None.
+- SalaryRule: rule_id:str, working_days_per_month:Decimal, hours_per_day:Decimal, semi_monthly_allocation:str ("HALF"|"DAYS_BASED"), absence_method:str ("DAILY_RATE"|"NONE"), late_method:str ("PER_MINUTE"|"NONE"), undertime_method:str ("PER_MINUTE"|"NONE"), ot_mult, nd_mult, rest_day_mult, regular_holiday_mult, special_holiday_mult: Decimal. Unknown method strings raise ValueError.
+- Attendance: regular_days, paid_leave_days, unpaid_leave_days, absences, ot_hours, nd_hours, holiday_hours, rest_day_hours, late_minutes, undertime_minutes: Decimal, all default D(0); any negative value raises ValueError.
+- PayrollResult: basic_salary, ot_pay, nd_pay, holiday_pay, rest_day_pay, other_earnings, total_earnings, gross_salary, late_deduction, undertime_deduction, absence_deduction, sss_ee, philhealth_ee, pagibig_ee, withholding_tax, other_deductions, total_deductions, net_pay, sss_er, sss_ec, philhealth_er, pagibig_er: Decimal; warnings: tuple[str, ...] = ().
+- employee_from_row(row: dict) -> Employee, salary_rule_from_row(row: dict) -> SalaryRule: Excel gives float/int/str/datetime/None. Convert numbers with Decimal(str(value)) (never Decimal(float)). Blank pagibig_custom_ee -> None. `*_enabled`: bool, or "TRUE"/"FALSE" any case; blank/None -> True (statutory applies unless HR switches it off). Dates: datetime->date, ISO string->date, blank->None. A DAILY employee needs daily_rate, a MONTHLY one needs monthly_salary, else ValueError.
+
+## Formulas (Tasks 3.2-3.4, src/payroll/domain/salary_calc.py)
+- daily_equivalent(emp, rule): DAILY -> emp.daily_rate; MONTHLY -> monthly_salary / rule.working_days_per_month. hourly_rate(emp, rule) = daily_equivalent / rule.hours_per_day. Both unrounded Decimals (callers round results).
+- daily_basic = money(daily_rate x (regular_days + paid_leave_days)). Absences and unpaid leave simply earn nothing for daily-paid employees.
+- monthly_basic (Task 3.3) is the FULL allocated pay for the period, prorated ONLY for hire/separation; absences and unpaid leave are NOT subtracted here (they come through time_deductions as absence_deduction so the payslip shows them as deductions, per docs/DESIGN.md section 5).
+  - MONTHLY schedule period: monthly_salary. SEMI_MONTHLY: HALF -> monthly_salary/2; DAYS_BASED -> monthly_salary x (calendar days in the cutoff) / (calendar days in the month).
+  - Hire/separation proration: active_days = number of calendar days in the period on or after date_hired and on or before date_separated (None = open ended); basic = allocated x active_days / calendar days in period. No overlap -> 0.00.
+  - signature: monthly_basic(emp, rule, period, att) -> Decimal (att unused for amount but kept for a uniform signature).
+- premium_pay(emp, rule, att) -> dict with keys ot_pay, nd_pay, holiday_pay, rest_day_pay (each money()):
+  - ot_pay = hourly x ot_hours x ot_mult; nd_pay = hourly x nd_hours x nd_mult where nd_mult is the ADDITIONAL fraction (e.g. 0.10 = +10%); holiday_pay = hourly x holiday_hours x regular_holiday_mult; rest_day_pay = hourly x rest_day_hours x rest_day_mult. Holiday and rest-day hours are hours WORKED on those days and are paid entirely through these premiums, so HR must not also count those days in regular_days. UPDATE (Task 3.5, user decided): Attendance gets special_holiday_hours (after holiday_hours). holiday_hours = hours worked on REGULAR holidays. holiday_pay = hourly x (holiday_hours x regular_holiday_mult + special_holiday_hours x special_holiday_mult), rounded once.
+- time_deductions(emp, rule, att) -> dict with keys late_deduction, undertime_deduction, absence_deduction (each money()):
+  - late_deduction = hourly x late_minutes / 60 if rule.late_method == "PER_MINUTE" else 0; undertime_deduction likewise with undertime_method.
+  - absence_deduction: MONTHLY employees with rule.absence_method == "DAILY_RATE": daily_equivalent x (absences + unpaid_leave_days); otherwise 0. DAILY employees always 0.

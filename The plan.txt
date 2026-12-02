@@ -1,0 +1,245 @@
+# HR PAYROLL SYSTEM – CONFIRMED REQUIREMENTS UPDATE
+
+Update the HR Payroll Management System requirements with these confirmed decisions.
+
+## 1. Employee Salary Types
+
+The application must support BOTH:
+
+**A. Daily-Paid Employees**
+- Daily rate
+- Days worked
+- Paid holidays
+- Overtime
+- Absences
+- Late and undertime
+- Other earnings and deductions
+
+Basic salary must follow the configured daily-rate computation rules.
+
+**B. Monthly-Paid Employees**
+- Monthly salary
+- Semi-monthly salary allocation
+- Monthly payroll
+- Absences
+- Unpaid leave
+- Overtime
+- Other earnings and deductions
+
+Monthly employees must follow configurable company salary proration and payroll allocation rules. Do not assume that every monthly employee has identical attendance or proration rules.
+
+## 2. Payroll Schedules
+
+Support BOTH payroll schedules.
+
+**Semi-Monthly**
+- First cutoff: 1st–15th
+- Second cutoff: 16th–last calendar day of the month.
+- Each cutoff must have its own payroll record.
+- Prevent duplicate processing for the same employee and cutoff.
+- Correctly allocate monthly earnings and statutory deductions across the two cutoffs.
+
+**Monthly**
+- Full monthly payroll period.
+- Calculate the complete month's applicable earnings and deductions.
+- Prevent duplicate payroll processing for the same employee and month.
+
+Allow HR to select the payroll schedule and period.
+
+## 3. Attendance Management
+
+Support BOTH attendance methods.
+
+**A. Manual Attendance Entry**
+
+HR can enter:
+- Regular days worked
+- Paid leave days
+- Unpaid leave days
+- Absences
+- Overtime hours
+- Night differential hours
+- Holiday hours
+- Rest day hours
+- Late minutes
+- Undertime minutes
+
+**B. Excel Attendance Import**
+
+Allow HR to:
+- Select an Excel attendance file.
+- Preview its contents.
+- Map source columns to system fields.
+- Validate employee IDs.
+- Identify missing or duplicate employee records.
+- Identify invalid dates and attendance values.
+- Preview errors before importing.
+- Confirm the import.
+- Review imported attendance before payroll computation.
+
+Never automatically calculate or finalize payroll immediately after importing attendance.
+
+Manual corrections must be possible before payroll processing.
+
+## 4. Payroll Computation Integration
+
+The payroll calculator must combine:
+
+Employee salary information + Payroll period + Attendance information + Earnings + Government contributions + Tax + Other deductions.
+
+Automatically produce:
+- Basic Salary
+- Total Earnings
+- Gross Salary
+- Employee SSS
+- Employee PhilHealth
+- Employee Pag-IBIG
+- Withholding Tax
+- Other Deductions
+- Total Deductions
+- Net Take-Home Pay
+
+Separate employee deductions from employer contributions.
+
+Ensure that statutory contributions are not deducted twice across semi-monthly payroll periods.
+
+## 5. Additional Excel Worksheets
+
+Include these worksheets in HR_PAYROLL_DATABASE.xlsx:
+
+- Attendance_Records
+- Attendance_Import_Logs
+- Payroll_Adjustments
+
+Maintain historical attendance and payroll information.
+
+Imported attendance must not overwrite finalized payroll records.
+
+## 6. Testing
+
+Add tests for:
+- Daily-paid employees.
+- Monthly-paid employees.
+- Semi-monthly payroll.
+- Monthly payroll.
+- Manual attendance.
+- Excel attendance import.
+- Duplicate attendance detection.
+- Missing employee identification.
+- Payroll cutoff calculations.
+- Monthly salary allocation.
+- Statutory deduction allocation.
+- Duplicate payroll prevention.
+- Historical payroll preservation.
+
+## 7. Important Development Rule
+
+Keep the system simple for HR.
+
+HR should be able to:
+
+1. Select an employee.
+2. Select the payroll schedule and period.
+3. Enter attendance manually or import an Excel attendance file.
+4. Review attendance.
+5. Review earnings and deductions.
+6. Automatically calculate payroll.
+7. Review the final payslip.
+8. Save and print payroll.
+
+Do not introduce unnecessary HR modules.
+
+All salary rules, attendance policies, and statutory computations must be configurable and verified before actual payroll use.
+
+## 8. Payroll Status and Approval Workflow
+
+Implement a payroll status workflow for every employee payroll record.
+
+The system must support these four statuses:
+
+### A. DRAFT
+- Default status when a payroll record is first created.
+- HR can enter and edit attendance.
+- HR can modify earnings and deductions.
+- HR can recalculate salary.
+- HR can save work without finalizing payroll.
+- Draft payroll must not be treated as finalized payroll.
+
+### B. REVIEWED
+- HR has checked the attendance, salary computation, earnings, and deductions.
+- Display the complete payroll breakdown.
+- Allow HR to return the payroll to Draft if corrections are necessary.
+- Record who reviewed the payroll and the review date/time.
+- Reviewed payroll is not yet finalized.
+
+### C. FINALIZED
+- Payroll has been confirmed by HR.
+- Lock the payroll record against ordinary editing.
+- Preserve all finalized salary computations and deduction amounts.
+- Record the finalization date/time and responsible user.
+- Allow viewing, printing, and exporting payslips.
+- Do not silently modify or overwrite finalized payroll records.
+
+### D. ADJUSTED
+- Used when corrections are necessary after payroll has already been finalized.
+- Never directly overwrite the original finalized payroll.
+- Create a separate adjustment record linked to the original Payroll ID.
+- Require an adjustment reason and description.
+- Record the previous value, adjustment amount, new value, responsible user, and date/time.
+- Recalculate the adjustment impact on employee earnings, deductions, and net pay.
+- Preserve the original finalized payroll permanently.
+- Include adjustments in subsequent payroll reports and employee payroll history.
+- Provide an adjustment history for auditing.
+
+### Workflow Rules
+
+Normal payroll workflow:
+
+DRAFT → REVIEWED → FINALIZED
+
+If corrections are required before finalization:
+
+REVIEWED → DRAFT
+
+If corrections are required after finalization:
+
+FINALIZED → ADJUSTMENT RECORD
+
+After recording an adjustment, preserve the original finalized record and maintain a separate adjustment history.
+
+### Important Requirements
+
+- Every status change must be recorded in Audit_Logs.
+- Record the previous status and new status.
+- Record the employee, Payroll ID, user, date, and time.
+- Prevent duplicate payroll finalization.
+- Prevent accidental deletion of finalized payroll.
+- Clearly display payroll status in Payroll Records.
+- Use distinct visual indicators for Draft, Reviewed, Finalized, and Adjusted.
+- Include payroll adjustments in reports without double-counting the original payroll.
+- Allow authorized HR users to view the complete audit trail.
+
+The objective is to maintain accurate, traceable, and reliable payroll records.|
+
+### CRITICAL: ADJUSTED PAYROLL HANDLING
+
+The `ADJUSTED` status must represent a finalized payroll that has received one or more recorded post-finalization corrections.
+
+It must NOT mean that the original payroll was replaced, overwritten, or deleted.
+
+Implementation rules:
+
+1. Preserve the original FINALIZED payroll record permanently.
+2. Create a separate adjustment record linked to the original Payroll ID.
+3. Record the reason, affected payroll fields, adjustment amounts, responsible user, and date/time.
+4. Maintain the complete history of all adjustments, including multiple adjustments to the same payroll.
+5. Calculate the financial impact of adjustments separately.
+6. Display the original payroll and its adjustments together in the employee's payroll history.
+7. Ensure reports distinguish original finalized payroll amounts from adjustment amounts.
+8. Never count the original payroll twice when calculating total payroll expenses.
+9. Provide an audit trail showing exactly what changed and why.
+10. The adjusted payroll must remain traceable to its original finalized record.
+
+**Important:** ADJUSTED is a status indicating that a finalized payroll has associated post-finalization corrections. It does not authorize modifying the original finalized financial values.
+
+The original payroll remains immutable. All corrections must be stored as separate, traceable adjustment transactions.

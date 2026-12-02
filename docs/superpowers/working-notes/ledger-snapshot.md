@@ -1,0 +1,66 @@
+# SDD ledger — plan: docs/superpowers/plans/2026-12-02-hr-payroll-system.md
+Pre-flight: Phase 0-1 tasks share only config paths and money.D; no conflicts.
+Ruling: no git worktree; repo was new, working on branch phase-0-1 — worktree adds nothing for first commit — none
+Ruling: D2-D9 use MEMORY.md proposed defaults (user did not answer) — executing-plans forbids stalling; user can change — config values only, cheap to change
+Task 0.1: complete (tests: pytest -> 3 passed)
+Task 0.2: complete (docs only; grep checks show D9 and sss_enabled present)
+Task 1.1: complete (tests: pytest -> 27 passed total)
+Task 1.2: complete (tests: pytest -> 27 passed total)
+Task 1.3: complete (tests: pytest -> 27 passed total)
+## Phase 2 (SDD, implementer=sonnet, reviewer=haiku per user request)
+Ruling: reviewer model is haiku, below the skill's mid-tier floor — user explicitly asked haiku for testing/review — may miss subtle issues; final whole-branch review should use a stronger model
+Pre-flight: 2.1 produces SHEETS/create_workbook; 2.2 consumes SHEETS (sheet names + headers) — ok.
+Pre-flight: 2.2 produces ExcelRepository; 2.3 modifies its update() — 2.3 guard keys on Payroll_Records.payroll_id; no delete API in 2.2 (Phase 6.4 adds delete_draft later with guard) — ok.
+Ruling: statutory table sheets (plan/docs list only 'common columns'): SSS_Table=effective_from,effective_to,range_from,range_to,msc,ee_share,er_share,ec,verified_by,verified_at; PhilHealth_Table=effective_from,effective_to,rate,ee_split,floor,ceiling,verified_by,verified_at; PagIBIG_Table=effective_from,effective_to,ee_rate,er_rate,fund_salary_cap,verified_by,verified_at; Tax_Table=effective_from,effective_to,period_type,range_from,range_to,fixed_tax,percent_over,verified_by,verified_at — docs left them open, Phase 4 needs them — cheap to change before Phase 4
+Ruling: openpyxl returns money cells as float/int; repository returns raw cell values and later models convert with Decimal(str(v)) — keeps repository dumb — rounding bugs if someone uses float math (Task 3.1 must convert)
+Ruling: backup() filename HR_PAYROLL_DATABASE_YYYYMMDD_HHMMSS.xlsx plus _N suffix if it already exists — two backups in one second must not overwrite — none
+Ruling: scripts/init_database.py adds src/ to sys.path itself so `python -m scripts.init_database` works without PYTHONPATH — plan silent — none
+Task 2.1: Ruling: reviewer warning that init_database writes config.DATABASE_PATH (data/) — that is the script's purpose when HR/admin runs it; the 'no data/ workbook' constraint is for agents and tests, which use tmp_path — none
+Task 2.1: minor (deferred): create_workbook check-then-write is non-atomic (schema.py:86-102)
+Task 2.1: minor (deferred): scripts/init_database.py untested; sys.path.insert may be unneeded
+Task 2.1: review round 0: Important = header tests compare SHEETS to itself, only Employees pinned literally -> fix round 1
+Task 2.1: fix round 1/5 (1 addressed, 0 open; commits 4ca274c..7c3c899)
+Task 2.1: complete (commits e0b0acc..7c3c899, review clean after 1 fix round)
+Task 2.1: minor (deferred): docs/DATABASE_SETUP.md 2.6 does not name the statutory table columns decided in ledger; update the doc at end of Phase 2
+Task 2.2: review round 0: spec OK; Important = read_all blank-row skip untested -> fix round 1
+Task 2.2: minor (deferred): os.replace patched process-wide in test; _1 backup suffix not asserted; PermissionError from os.replace surfaces as OSError not WorkbookLocked; fixed temp name; update() key compare is strict equality (str vs numeric)
+Task 2.2: fix round 1/5 (1 addressed, 0 open; commits 6c59016..0675130)
+Task 2.2: complete (commits 7c3c899..0675130, review clean after 1 fix round)
+Task 2.3: review round 0: Important = stored status compared exact-case, hand-edited 'finalized'/'FINALIZED ' bypasses guard -> fix round 1
+Task 2.3: minor (deferred): duplicate append-only check in helper; append-only update raises ImmutableRecord before KeyError (by design); delete test only checks delete*/remove* names; test fixtures use int money
+Task 2.3: fix round 1/5 (1 addressed, 0 open; commits 78fad96..8ec3ed3)
+Task 2.3: complete (commits 0675130..8ec3ed3, review clean after 1 fix round)
+Phase 2 complete. Whole-branch final review deferred until the full plan is built.
+Pre-flight Phase 3: 3.1 produces models consumed by 3.2/3.3/3.4 (Employee, SalaryRule, Attendance, Period); 3.2-3.4 all extend salary_calc.py; 3.4 shares daily_equivalent/hourly_rate defined with 3.2/3.3. Plan conflict: 3.3 test_unpaid_leave_deducts vs 3.4 absence_deduction would double count.
+Ruling: unpaid leave/absence deduct only via time_deductions (3.4); 3.3 test becomes test_unpaid_leave_not_subtracted_from_basic — avoids double counting, matches DESIGN payslip — payslip shows absence as a deduction
+Ruling: all Phase 3 formulas, method enums, nd_mult as additional fraction, holiday_hours at regular_holiday_mult, blank *_enabled = True, added salary_rule_from_row — see phase3-rulings.md — special-holiday pay will be wrong until attendance splits regular vs special (open question for user)
+Task 3.1: review round 0: spec ❌ (parser error handling) + Important x5: blank method cells silently NONE; blank IDs become "None"; NaN/Infinity accepted; non-ValueError/unlabeled numeric errors; test gaps -> fix round 1
+Task 3.1: minor (deferred): negative daily_rate/monthly_salary/pagibig_custom_ee not validated; Attendance does not type-check Decimal; float employee_id cell -> "1001.0"; Employee flags default True on direct construction
+Task 3.1: fix round 1/5 (4 addressed, 1 open — divisor/choice errors do not name rule_id/employee_id; commits fbd4994..d63fb9f). New minors folded into round 2: raw cell values echoed in error text (salary amounts, violates SECURITY no-salary-in-logs), Attendance non-Decimal input raises AttributeError
+Task 3.1: fix round 2/5 (3 addressed, 0 open; commits d63fb9f..8cf8add)
+Task 3.1: complete (commits 0c9eef6..8cf8add, review clean after 2 fix rounds)
+Task 3.1: minor (deferred): date parse error chains stdlib ValueError whose repr leaks raw date (use `from None`); models now reject int/float for Decimal fields (callers must pass Decimal); test_bad_rule_number_not_echoed asserts only absence of the value
+Task 3.2: complete (commits 8cf8add..78256c0, review clean)
+Task 3.2: minor (deferred): DAILY employee test uses default working days (doesn't prove independence from rule); daily_equivalent divide has no zero guard (SalaryRule already rejects <=0)
+Task 3.3: complete (commits 78256c0..2a21d57, review clean)
+Task 3.3: minor (deferred): no boundary tests for proration (hired on period end/1st, separated on period start/last day, hired+separated inside one period, hired before with no separation); no 30-day-month or leap-Feb DAYS_BASED test; zero results compared with D("0.00") equality. Final review should triage — proration boundaries are payroll-critical.
+Task 3.4: complete (commits 2a21d57..456dd68, review clean)
+Task 3.4: minor (deferred): quantization assertion compares numerically (use exponent check); absence rounding test not discriminating (add absences=3 case); late/undertime duplicate per-minute branch; no test for DAILY employee with absence_method NONE
+Phase 3 complete.
+Ruling: user delegated two open questions to me — (1) add Attendance.special_holiday_hours and pay holiday_pay = hourly x (regular hrs x regular mult + special hrs x special mult); (2) write proration boundary tests now — both done as new Task 3.5 (inserted in plan before Phase 4) — special holidays would be overpaid and proration is payroll-critical; cost: one schema column change in Attendance_Records
+Task 3.5: complete (commits d014cf9..1843dcd, review clean; boundary tests all passed immediately against existing code)
+Task 3.5: minor (deferred): April 2026 DAYS_BASED test has equal cutoffs; premium tests depend on make_rule() default multipliers
+Phase 3 complete (3.1-3.5).
+## Phase 4
+Pre-flight Phase 4: 4.1 tables + shared fixtures feed 4.2/4.3/4.4/4.6; 4.2 Contribution feeds 4.4 then 4.6; 4.5 allocate feeds 4.6; 4.3 withholding_tax feeds 4.6; Phase 3 salary_calc feeds 4.6. Plan gaps ruled: Tables dataclass, bracket lookup semantics, contribution base for daily employees, not-employed-in-period, allocation_rule kw param, no non-taxable earnings.
+Ruling: all Phase 4 decisions are in phase4-rulings.md — plan silent — wrong statutory rates are the main risk; every table value is UNVERIFIED reference data from memory and finalize stays blocked until HR verifies them
+Ruling: Pag-IBIG low-income 1% tier is not modeled (sheet has no range columns) and there is no non-taxable earnings concept — flagged to user as limitations
+Task 4.1: review round 0: spec OK; Important = duplicate/conflicting in-force rows resolved silently by file order (params [0]; max() ties) -> fix round 1
+Task 4.1: minor (deferred): empty-table .verified and whitespace verified_by untested; SSS/Tax two-group date selection untested; frozen test uses bare Exception; verified_at not parsed (garbage counts as verified); period_type not validated on load (typo never matches); tables.py imports private helpers from models.py
+Task 4.1: fix round 1/5 (1 addressed, 0 open; commits f6068f8..fedac49)
+Task 4.1: complete (commits 3783ab1..fedac49, review clean after 1 fix round)
+Task 4.1: minor (deferred): duplicate check in _pick runs after NoTableForDate guard (fail-closed anyway)
+Task 4.2: complete (commits fedac49..813b4c6, review clean)
+Task 4.2: minor (deferred): no zero-base or exact floor/ceiling/cap equality tests; sss_monthly skips _check_base; contribution_base treats any non-MONTHLY salary_type as daily; custom_ee not type-checked
+Task 4.3: controller error: my brief had two wrong expected values (100,000 monthly and 800,000 monthly); implementer corrected them (19,166.25 and 247,499.88) — reviewer to recheck
+Task 4.3: review round 0: Important = SEMI_MONTHLY boundary cases 10417 and 16667 untested; minor: half-up test does not discriminate from half-even (use 33333.025 -> 2500.01), no one-cent-below/above cases. NOT yet fixed: user asked to stop; see docs/HANDOFF.md

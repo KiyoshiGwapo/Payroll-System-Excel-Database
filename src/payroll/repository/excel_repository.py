@@ -1,0 +1,143 @@
+"""The only module that opens the payroll workbook."""
+import os
+import shutil
+from datetime import datetime
+from enum import Enum
+from pathlib import Path
+from typing import Any
+
+from openpyxl import load_workbook
+
+from payroll.repository.schema import SHEETS
+
+
+class WorkbookLocked(Exception):
+    """Raised when the workbook is open in Excel and cannot be written."""
+
+
+def _plain(value: Any) -> Any:
+    """Write enums (e.g. Status) as their plain value, not 'Status.X'."""
+    return value.value if isinstance(value, Enum) else value
+
+
+class ImmutableRecord(Exception):
+    """Raised when an update would alter a finalized or append-only record."""
+
+
+APPEND_ONLY_SHEETS = frozenset({"Audit_Logs", "Payroll_Adjustments"})
+_LOCKED_STATUSES = frozenset({"FINALIZED", "ADJUSTED"})
+
+
+class ExcelRepository:
+    def __init__(self, path: Path, backup_dir: Path) -> None:
+        self.path = Path(path)
+        self.backup_dir = Path(backup_dir)
+
+    # ---- helpers -------------------------------------------------------
+    @staticmethod
+    def _check_sheet(sheet: str) -> list[str]:
+        if sheet not in SHEETS:
+            raise ValueError(f"Unknown sheet: {sheet!r}")
+        return SHEETS[sheet]
+
+    @staticmethod
+    def _check_update_allowed(sheet: str, stored_status: Any, changes: dict) -> None:
+        """Raise ImmutableRecord if this update is forbidden (nothing is written yet)."""
+        if sheet in APPEND_ONLY_SHEETS:
+            raise ImmutableRecord(f"{sheet} is append-only; rows cannot be updated.")
+        if sheet == "Payroll_Records" and str(stored_status or "").strip().upper() in _LOCKED_STATUSES:
+            if changes != {"status": "ADJUSTED"}:
+                raise ImmutableRecord(
+                    f"Payroll is {stored_status}; the only allowed change is "
+                    "status -> ADJUSTED. Use an adjustment instead."
+                )
+
+    def _lock_path(self) -> Path:
+        return self.path.with_name(f"~${self.path.name}")
+
+    def _check_not_locked(self) -> None:
+        if self._lock_path().exists():
+            raise WorkbookLocked(
+                f"The payroll file '{self.path.name}' is open in Excel. "
+                "Please close Excel and try again."
+            )
+
+    def _save_atomic(self, wb) -> None:
+        tmp = self.path.with_name(self.path.name + ".tmp")
+        try:
+            wb.save(tmp)
+            os.replace(tmp, self.path)
+        except BaseException:
+            tmp.unlink(missing_ok=True)
+            raise
+
+    # ---- reads ---------------------------------------------------------
+    def read_all(self, sheet: str) -> list[dict]:
+        headers = self._check_sheet(sheet)
+        wb = load_workbook(self.path, read_only=True)
+        try:
+            ws = wb[sheet]
+            rows = []
+            for values in ws.iter_rows(min_row=2, max_col=len(headers), values_only=True):
+                if all(v is None or v == "" for v in values):
+                    continue
+                rows.append(dict(zip(headers, values)))
+            return rows
+        finally:
+            wb.close()
+
+    # ---- writes --------------------------------------------------------
+    def append(self, sheet: str, row: dict) -> None:
+        headers = self._check_sheet(sheet)
+        for col in row:
+            if col not in headers:
+                raise ValueError(f"Unknown column {col!r} for sheet {sheet!r}")
+        self._check_not_locked()
+        wb = load_workbook(self.path)
+        try:
+            ws = wb[sheet]
+            ws.append([_plain(row.get(h)) for h in headers])
+            self._save_atomic(wb)
+        finally:
+            wb.close()
+
+    def update(self, sheet: str, key_col: str, key: Any, changes: dict) -> None:
+        headers = self._check_sheet(sheet)
+        for col in (key_col, *changes):
+            if col not in headers:
+                raise ValueError(f"Unknown column {col!r} for sheet {sheet!r}")
+        if sheet in APPEND_ONLY_SHEETS:  # reject before even opening the file
+            self._check_update_allowed(sheet, None, changes)
+        self._check_not_locked()
+        wb = load_workbook(self.path)
+        try:
+            ws = wb[sheet]
+            key_idx = headers.index(key_col) + 1
+            target = None
+            for r in range(2, ws.max_row + 1):
+                if ws.cell(row=r, column=key_idx).value == key:
+                    target = r
+                    break
+            if target is None:
+                raise KeyError(f"No row in {sheet!r} where {key_col} = {key!r}")
+            status_idx = headers.index("status") + 1 if "status" in headers else None
+            stored_status = ws.cell(row=target, column=status_idx).value if status_idx else None
+            self._check_update_allowed(sheet, stored_status, changes)
+            for col, value in changes.items():
+                ws.cell(row=target, column=headers.index(col) + 1, value=_plain(value))
+            self._save_atomic(wb)
+        finally:
+            wb.close()
+
+    # ---- backup --------------------------------------------------------
+    def backup(self) -> Path:
+        self.backup_dir.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        base = f"{self.path.stem}_{stamp}"
+        dest = self.backup_dir / f"{base}.xlsx"
+        n = 0
+        while dest.exists():
+            n += 1
+            dest = self.backup_dir / f"{base}_{n}.xlsx"
+        shutil.copy2(self.path, dest)
+        return dest
