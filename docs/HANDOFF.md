@@ -1,12 +1,12 @@
 # HANDOFF — Start Here (next AI agent)
 
-Last updated: 2026-12-03. Read this file first, then `docs/RULES.md`, then `docs/MEMORY.md`.
+Last updated: 2026-12-03 (Phases 8-9 built). Read this file first, then `docs/RULES.md`, then `docs/MEMORY.md`.
 
 ## 1. Where the project stands
 
 - **Plan:** `docs/superpowers/plans/2026-12-02-hr-payroll-system.md` (10 phases, 0–9; Task 3.5 was added during execution). Requirements source of truth: `The plan.txt`.
 - **Git:** single branch `main` (the old `phase-0-1` branch was merged and deleted on 2026-12-02). Remote `origin` = `https://github.com/KiyoshiGwapo/Payroll-System-Excel-Database.git`; `main` has local commits since the last push (nothing pushed since Phase 4 work began; ask the user before pushing). Work directly on `main` unless the user asks for a branch; later pushes need the user's go-ahead.
-- **Tests:** 600 passing (full suite takes about 2 minutes). Run: `.venv\Scripts\python -m pytest -q` (project-local venv; recreate with `python -m venv .venv` then `pip install -r requirements.txt` if missing).
+- **Tests:** 636 passing (full suite takes about 2 minutes). Run: `.venv\Scripts\python -m pytest -q` (project-local venv; recreate with `python -m venv .venv` then `pip install -r requirements.txt` if missing).
 - **Last commit:** `162fea2` (Task 7.2 fix round; Phase 7 complete). Git history was squashed to one base commit `3fef546`, so older hashes in the ledger no longer exist.
 
 | Phase | Status |
@@ -19,11 +19,12 @@ Last updated: 2026-12-03. Read this file first, then `docs/RULES.md`, then `docs
 | 5 Attendance (5.1 manual service, 5.2 Excel import) | Done and reviewed |
 | 6 Workflow and adjustments (6.1 payroll service, 6.2 workflow/finalize, 6.3 adjustments, 6.4 delete-draft and history) | Done and reviewed |
 | 7 Reports and payslip (7.1 ReportService, 7.2 PayslipService PDF) | Done and reviewed |
-| 8–9 | Not started (user interface, go-live) |
+| 8 User interface (8.1–8.5 plus a Reports screen) | Built; logic tested, windows smoke-tested headlessly; not yet reviewed or run by a person |
+| 9 Verification and go-live | 9.1 seed scripts, 9.2 end-to-end tests, 9.3 `docs/HR_USER_GUIDE.md` written. **Still needs HR:** real tables verified, parallel run on a past payroll, screenshots |
 
 ## 2. Immediate next steps (in order)
 
-1. **Phase 8 onward** (user interface, go-live) per the plan file.
+1. **Review Phase 8–9** (not yet reviewed by a separate reviewer), run the app by hand with the `run` skill on the demo (`python -m scripts.seed_demo`), then do the HR-dependent parts of Task 9.3 (enter and verify real tables, parallel run, screenshots).
 2. Duties handed forward from Phase 6 (all in `docs/superpowers/working-notes/ledger-snapshot.md`):
    - **Reports (done in 7.1, rule for any new report):** adjustments are per field and do not cascade. Use `effective_value(net_pay)` alone OR component rows alone, never sum `net_pay_impact` over all rows (double counting, RULES 2.2). Derived columns: total_earnings, gross_salary, total_deductions, net_pay.
    - **UI (Phase 8):** enforce roles (HR_APPROVER may finalize and return to draft, SECURITY.md) and allow one writer at a time (audit/adjustment/payroll IDs use len+1 or max+1 read before the save, so concurrent writers could collide). Warn when both a component and a derived total are adjusted.
@@ -65,3 +66,12 @@ Last updated: 2026-12-03. Read this file first, then `docs/RULES.md`, then `docs
 - No rates or tables hard-coded in production code; they come from the workbook sheets.
 - Never send employee data to external services. Do not push or publish without asking the user.
 - Tip: in the Bash tool, a heredoc or `printf` containing an unbalanced apostrophe can abort the whole command; write long files with the Write tool.
+
+## 7. Phase 8-9 notes (added when the UI was built)
+
+- Roles are enforced in `services/access.py` (`SecuredServices`, the only door the UI uses). `ui/*` files hold testable logic (filters, actions per status, wizard model, adjustment preview) plus thin Tkinter classes.
+- One writer at a time: `services/writer_lock.py`, taken in `main.py`.
+- Settings "verified" checkbox: `services/config_service.py` (uses the new `ExcelRepository.update_row_at`, positional because the statutory tables have no unique key). Settings rows are still not checked at finalize (deferred M4).
+- `existing_payroll_warning` takes the records list as a third argument (plan listed two); `statutory_report` TOTAL row is kept last in `ui/reports_view.py`.
+- `scripts/reference_data.py` holds the starter tables, **unverified**; `seed_demo` marks its fake workbook verified as `DEMO-ONLY` so the flow can be tried.
+- Not done: screenshots, Phase 8-9 independent review, push to GitHub (ask first).

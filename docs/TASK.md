@@ -18,7 +18,7 @@ Update this file when you start or finish a task. Follow the rules in [RULES.md]
 - [x] `repository/schema.py`: sheet names and headers
 - [x] `scripts/init_database.py`: create the workbook with all sheets
 - [x] ExcelRepository: read/write, lock check, atomic save, backup
-- [ ] Test fixtures: fake employees and a sample workbook
+- [x] Test fixtures: fake employees and a sample workbook (`scripts/seed_demo.py`)
 
 ## Phase 2 — Calculation Core (test-first)
 - [x] period_calc: semi-monthly and monthly periods (including leap years)
@@ -36,7 +36,7 @@ Update this file when you start or finish a task. Follow the rules in [RULES.md]
 - [x] Import: column mapping
 - [x] Import: validation (missing IDs, duplicates, invalid dates/values, finalized periods)
 - [x] Import: error preview, confirm, write to the log
-- [ ] Attendance review and edit before payroll
+- [x] Attendance review and edit before payroll
 
 ## Phase 4 — Payroll Workflow
 - [x] PayrollService: create DRAFT, block duplicates
@@ -46,14 +46,14 @@ Update this file when you start or finish a task. Follow the rules in [RULES.md]
 - [x] Block deletion of finalized payroll
 
 ## Phase 5 — UI
-- [ ] Payroll Records list with status badges
-- [ ] Employee and period selection
-- [ ] Attendance screens (manual + import wizard)
-- [ ] Earnings and deductions review
+- [x] Payroll Records list with status badges
+- [x] Employee and period selection
+- [x] Attendance screens (manual + import wizard)
+- [x] Earnings and deductions review
 - [x] Payslip preview, print, PDF export
-- [ ] Adjustment screen and history
-- [ ] Audit trail viewer
-- [ ] Settings screens with verification flags
+- [x] Adjustment screen and history
+- [x] Audit trail viewer
+- [x] Settings screens with verification flags
 
 ## Phase 6 — Reports and Go-Live
 - [x] Payroll summary report (original + adjustments, no double counting)
@@ -61,4 +61,4 @@ Update this file when you start or finish a task. Follow the rules in [RULES.md]
 - [x] Statutory contribution report (EE / ER)
 - [ ] Enter and verify the statutory tables
 - [ ] Parallel run against a known-correct past payroll
-- [ ] Write the one-page HR user guide
+- [x] Write the one-page HR user guide (screenshots still to add)

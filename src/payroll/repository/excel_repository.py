@@ -122,6 +122,50 @@ class ExcelRepository:
     def update(self, sheet: str, key_col: str, key: Any, changes: dict) -> None:
         self.update_and_append(sheet, key_col, key, changes, {})
 
+    def update_row_at(self, sheet: str, index: int, changes: dict,
+                      appends: dict[str, list[dict]] | None = None) -> None:
+        """Update the index-th row (0-based, in read_all order) of a config sheet that has
+        no unique key (statutory tables). One atomic save. Refuses append-only sheets and
+        Payroll_Records (use the dedicated services for those)."""
+        headers = self._check_sheet(sheet)
+        appends = appends or {}
+        if sheet in APPEND_ONLY_SHEETS or sheet == "Payroll_Records":
+            raise ImmutableRecord(f"{sheet} cannot be updated by position.")
+        for col in changes:
+            if col not in headers:
+                raise ValueError(f"Unknown column {col!r} for sheet {sheet!r}")
+        for a_sheet, rows in appends.items():
+            a_headers = self._check_sheet(a_sheet)
+            for row in rows:
+                for col in row:
+                    if col not in a_headers:
+                        raise ValueError(f"Unknown column {col!r} for sheet {a_sheet!r}")
+        self._check_not_locked()
+        wb = load_workbook(self.path)
+        try:
+            ws = wb[sheet]
+            seen = -1
+            target = None
+            for r in range(2, ws.max_row + 1):
+                values = [ws.cell(row=r, column=c).value for c in range(1, len(headers) + 1)]
+                if all(v is None or v == "" for v in values):
+                    continue
+                seen += 1
+                if seen == index:
+                    target = r
+                    break
+            if target is None:
+                raise KeyError(f"No row {index} in {sheet!r}")
+            for col, value in changes.items():
+                ws.cell(row=target, column=headers.index(col) + 1).value = _plain(value)
+            for a_sheet, rows in appends.items():
+                a_headers = SHEETS[a_sheet]
+                for row in rows:
+                    wb[a_sheet].append([_plain(row.get(h)) for h in a_headers])
+            self._save_atomic(wb)
+        finally:
+            wb.close()
+
     def update_and_append(self, sheet: str, key_col: str, key: Any, changes: dict,
                           appends: dict[str, list[dict]],
                           expected: dict | None = None) -> None:
