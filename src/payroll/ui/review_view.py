@@ -60,7 +60,7 @@ class ReviewView(ttk.Frame):
             "mark_reviewed": ("Mark as Reviewed", lambda: self._do(self.services.review)),
             "delete": ("Delete draft", self._delete), "return_to_draft": ("Return to Draft", self._return),
             "finalize": ("Finalize...", self._finalize), "print": ("Payslip (PDF)", self._payslip),
-            "export": ("Export payslip", self._payslip), "add_adjustment": ("Add Adjustment", self._adjust),
+            "export": ("Payslip (PDF)", self._payslip), "add_adjustment": ("Add Adjustment", self._adjust),
             "view_adjustments": ("Adjustment history", self._adjust),
         }
         shown = set()

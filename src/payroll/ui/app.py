@@ -18,8 +18,13 @@ from payroll.ui.common import friendly_error
 
 
 class App(tk.Tk):
-    def __init__(self, repo: ExcelRepository) -> None:
+    def __init__(self, repo: ExcelRepository, fixed_user: str | None = None,
+                 demo: bool = False) -> None:
+        """Identity is the Windows username (decision D8): `fixed_user`, no typing allowed.
+        Only a demo workbook (`demo=True`) shows a username box, so nobody can sign in
+        as someone else on a real database."""
         super().__init__()
+        self.fixed_user, self.demo = fixed_user, demo
         self.title("HR Payroll")
         self.geometry("980x640")
         self.repo = repo
@@ -30,6 +35,9 @@ class App(tk.Tk):
         self.content.pack(fill="both", expand=True, padx=8, pady=4)
         self.current: ttk.Frame | None = None
         self._sign_in_screen()
+        if fixed_user and not demo:
+            self.username.set(fixed_user)
+            self._login()
 
     # ---- sign in -------------------------------------------------------
     def _sign_in_screen(self) -> None:
@@ -39,6 +47,8 @@ class App(tk.Tk):
         ttk.Label(f, text="Username").grid(row=1, column=0, padx=4)
         self.username = tk.StringVar()
         entry = ttk.Entry(f, textvariable=self.username, width=22)
+        if not self.demo:
+            entry.state(["disabled"])  # real data: identity comes from Windows, not typing
         entry.grid(row=1, column=1)
         entry.bind("<Return>", lambda _e: self._login())
         ttk.Button(f, text="Sign in", command=self._login).grid(row=2, column=1, sticky="w", pady=8)
@@ -76,6 +86,9 @@ class App(tk.Tk):
         ttk.Button(self.nav, text="Sign out", command=self._sign_out).pack(side="right", padx=8)
 
     def _sign_out(self) -> None:
+        if self.fixed_user and not self.demo:
+            self.destroy()  # the identity cannot change inside one session
+            return
         self.services = None
         for w in self.nav.winfo_children():
             w.destroy()

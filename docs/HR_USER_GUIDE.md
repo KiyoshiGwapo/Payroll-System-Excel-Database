@@ -1,6 +1,6 @@
 # HR Payroll: One-Page User Guide
 
-Start the app: `.venv\Scripts\python -m payroll.main` (or `--db "Temporary Files\demo_payroll.xlsx"` to practise on the demo).
+Start the app: `.venv\Scripts\python -m payroll.main` (or `--db "Temporary Files\demo_payroll.xlsx"` to practise on the demo; only the demo shows a username box).
 Try it safely first: `python -m scripts.seed_demo` creates a fake-data demo with users `staff`, `boss` and `admin`.
 
 > Screenshots below come from the demo workbook (fake people, demo tables). Your screens will show your own data.
@@ -16,7 +16,7 @@ Try it safely first: `python -m scripts.seed_demo` creates a fake-data demo with
 
 | Step | Screen | What you do |
 |---|---|---|
-| 1 | Sign in | Type your username. |
+| 1 | Sign in | Automatic, using your Windows username. An administrator must have added that exact username in Settings > Users. |
 | 2 | New Payroll | Search the employee, choose year/month, pick the period. A warning appears if payroll already exists. |
 | 3 | Attendance | Type the attendance (blank = 0) and **Save attendance**, or **Import from Excel**. |
 | 4 | Import wizard | Choose file, check the preview, map columns, **Check file**. **Confirm import** stays off while there are errors. Importing never calculates payroll. |

@@ -33,6 +33,12 @@ class AttendanceView(ttk.Frame):
             ttk.Button(bar, text="Create / open payroll draft", command=self._payroll).pack(side="left")
 
     def _save(self) -> bool:
+        current = next((r for r in self.services.payroll_records()
+                        if r["employee_id"] == self.employee_id and r["period_id"] == self.period.period_id), None)
+        if current and str(current["status"]).strip().upper() != "DRAFT":
+            messagebox.showinfo("Attendance", "Payroll for this period is no longer a draft. "
+                                "An approver must Return it to Draft before attendance can change.")
+            return False
         try:
             self.services.save_attendance(self.employee_id, self.period, parse_attendance(
                 {f: v.get() for f, v in self.vars.items()}))
@@ -49,10 +55,19 @@ class AttendanceView(ttk.Frame):
     def _payroll(self) -> None:
         existing = next((r for r in self.services.payroll_records()
                          if r["employee_id"] == self.employee_id and r["period_id"] == self.period.period_id), None)
-        if existing:
-            self.app.show_review(existing["payroll_id"])
+        status = str(existing["status"]).strip().upper() if existing else ""
+        if existing and status not in ("DRAFT",):
+            self.app.show_review(existing["payroll_id"])  # nothing was edited here
             return
         if not self._save():
+            return
+        if existing:  # draft already exists: attendance changed, so recalculate it
+            try:
+                self.services.recalculate(existing["payroll_id"])
+            except Exception as exc:
+                messagebox.showerror("Payroll", friendly_error(exc))
+                return
+            self.app.show_review(existing["payroll_id"])
             return
         try:
             pid = self.services.create_payroll(self.employee_id, self.period)

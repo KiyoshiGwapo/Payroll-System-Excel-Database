@@ -183,3 +183,11 @@ def test_report_lines_keep_total_row_last(repo):
     assert lines[-1][0] == "TOTAL" and len(lines) == 2
     s = summary_lines(rep.payroll_summary(A.period_id))
     assert s[-1][0] == "TOTAL" and len(s) == 2
+
+
+def test_sod_permission_error_keeps_its_message():
+    from payroll.ui.common import friendly_error
+    msg = "Segregation of duties: the user who prepared this payroll cannot finalize it."
+    assert friendly_error(PermissionError(msg)) == msg
+    assert "Excel" in friendly_error(PermissionError(13, "denied", "C:/secret/x.xlsx"))
+    assert "secret" not in friendly_error(PermissionError(13, "denied", "C:/secret/x.xlsx"))

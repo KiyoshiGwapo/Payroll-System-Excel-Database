@@ -1,5 +1,6 @@
 """Start the HR payroll app: python -m payroll.main  (or --db PATH for a demo workbook)."""
 import argparse
+import getpass
 import sys
 import tkinter as tk
 from pathlib import Path
@@ -28,7 +29,8 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     try:
         from payroll.ui.app import App  # imported late so --help works without a display
-        App(ExcelRepository(db, config.BACKUP_DIR)).mainloop()
+        demo = config.TEMP_DIR in db.resolve().parents  # fake-data demo only
+        App(ExcelRepository(db, config.BACKUP_DIR), fixed_user=getpass.getuser(), demo=demo).mainloop()
     finally:
         lock.release()
     return 0

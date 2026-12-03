@@ -51,6 +51,8 @@ def friendly_error(exc: BaseException) -> str:
     """Service errors are already written for HR. Anything unexpected gets a generic line."""
     if isinstance(exc, KeyError) and exc.args:
         return str(exc.args[0])
+    if isinstance(exc, OSError) and exc.errno is not None:
+        return "The payroll file could not be saved. Close it in Excel and try again."
     if isinstance(exc, (ValueError, PermissionError)) or type(exc).__module__.startswith("payroll"):
         return str(exc)
     return "Something went wrong and nothing was changed. Please try again or ask for help."
