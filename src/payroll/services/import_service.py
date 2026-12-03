@@ -1,6 +1,7 @@
 """Excel attendance import: preview, validate, confirm. Never touches payroll."""
 import hashlib
 import io
+from contextlib import closing
 import json
 import re
 from dataclasses import dataclass, field
@@ -77,9 +78,14 @@ def _period_state(repo: ExcelRepository, period_id: str) -> tuple[set, set, set]
 
 def preview(file: Path, max_rows: int = 20) -> Preview:
     _check_ext(file)
+    with closing(_read(Path(file).read_bytes())) as gen:
+        return _preview_rows(gen, max_rows)
+
+
+def _preview_rows(gen, max_rows: int) -> Preview:
     headers: list[str] = []
     rows: list[list] = []
-    for i, values in enumerate(_read(Path(file).read_bytes())):
+    for i, values in enumerate(gen):
         if i == 0:
             headers = ["" if v is None else str(v) for v in values]
         elif len(rows) < max_rows:
@@ -121,10 +127,13 @@ def validate(file: Path, mapping: dict[str, str], period: Period, repo: ExcelRep
     if "employee_id" not in mapping:
         report.errors.append(ImportError(1, "", "employee_id", "No column mapped to employee_id."))
         return report
+    with closing(_read(data)) as rows:
+        return _validate_rows(rows, mapping, period, repo, report)
+
+
+def _validate_rows(rows, mapping, period, repo, report) -> ImportReport:
     known, existing, locked = _period_state(repo, period.period_id)
     length = (period.end - period.start).days + 1
-
-    rows = _read(data)
     header = next(rows, None) or ()
     index = {str(h).strip(): i for i, h in enumerate(header) if h is not None}
     cols: dict[str, int] = {}
@@ -221,6 +230,8 @@ def confirm(report: ImportReport, user: str) -> str:
         "accepted_rows": len(rows), "rejected_rows": 0, "error_details": "[]",
         "status": "CONFIRMED",
     }
+    # Residual race between _period_state and append_multi is guarded only by the file lock
+    # (single-user local app).
     repo.append_multi({"Attendance_Records": rows, "Attendance_Import_Logs": [log]})  # one save
     report.confirmed_import_id = import_id
     return import_id

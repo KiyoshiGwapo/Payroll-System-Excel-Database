@@ -10,6 +10,7 @@ from payroll.repository.schema import create_workbook
 from payroll.services.import_service import confirm, preview, validate
 
 PERIOD = semi_monthly_periods(2026, 12)[0]
+LEN = (PERIOD.end - PERIOD.start).days + 1
 
 
 @pytest.fixture
@@ -147,20 +148,30 @@ def test_missing_mapped_column_is_error(tmp_path, repo):
     assert any(e.field == "nd_hours" for e in rep.errors)
 
 
-def test_confirm_single_save_failure_leaves_nothing(tmp_path, repo):
-    f = _file(tmp_path, [["EMP-0001", 10, 0, 0]])
-    rep = validate(f, MAPPING, PERIOD, repo)
-    rep.file_name = "x"
-    orig = repo.append_multi
+def test_confirm_uses_exactly_one_save(tmp_path, repo):
+    rep = validate(_file(tmp_path, [["EMP-0001", 10, 0, 0]]), MAPPING, PERIOD, repo)
+    calls = []
+    orig = repo._save_atomic
+    repo._save_atomic = lambda wb: (calls.append(1), orig(wb))[1]
+    iid = confirm(rep, "hr1")
+    assert len(calls) == 1
+    assert [r["import_id"] for r in repo.read_all("Attendance_Records")] == [iid]
+    assert [r["import_id"] for r in repo.read_all("Attendance_Import_Logs")] == [iid]
 
-    def bad(batches):
-        return orig({**batches, "Attendance_Import_Logs": [{"nope": 1}]})
 
-    repo.append_multi = bad
-    with pytest.raises(ValueError):
+def test_confirm_save_failure_leaves_nothing_and_not_consumed(tmp_path, repo):
+    rep = validate(_file(tmp_path, [["EMP-0001", 10, 0, 0]]), MAPPING, PERIOD, repo)
+
+    def boom(wb):
+        raise OSError("disk full")
+
+    repo._save_atomic = boom
+    with pytest.raises(OSError):
         confirm(rep, "hr1")
-    assert repo.read_all("Attendance_Records") == []
-    assert repo.read_all("Attendance_Import_Logs") == []
+    fresh = ExcelRepository(repo.path, tmp_path / "backups")
+    assert fresh.read_all("Attendance_Records") == []
+    assert fresh.read_all("Attendance_Import_Logs") == []
+    assert rep.confirmed_import_id is None
 
 
 def test_confirm_rechecks_stale_duplicate(tmp_path, repo):
@@ -209,7 +220,7 @@ def test_unknown_employee_text_masked(tmp_path, repo):
 
 
 def test_days_exceeding_period_length_flagged(tmp_path, repo):
-    rep = validate(_file(tmp_path, [["EMP-0001", 16, 0, 0], ["EMP-0002", 15, 0, 0]]),
+    rep = validate(_file(tmp_path, [["EMP-0001", LEN + 1, 0, 0], ["EMP-0002", LEN, 0, 0]]),
                    MAPPING, PERIOD, repo)
     assert [(e.row, e.field) for e in rep.errors] == [(2, "regular_days")]
     assert rep.rows_ok == 1
