@@ -38,16 +38,26 @@ def test_second_cutoff_rule():
 
 
 def test_recalculating_cutoff1_does_not_double_deduct():
-    first = allocate(D("1250.25"), "SPLIT_EVEN", 1, Z)
-    # recalculation: the record itself is never in already_deducted -> same answer
-    assert allocate(D("1250.25"), "SPLIT_EVEN", 1, Z) == first
-    # cutoff 2 with cutoff 1 already deducted
-    second = allocate(D("1250.25"), "SPLIT_EVEN", 2, first)
-    assert first + second == D("1250.25")
-    # cutoff 2 already deducted when cutoff 1 is calculated: capped by remaining
-    assert str(allocate(D("1250.25"), "SPLIT_EVEN", 1, D("1000.00"))) == "250.25"
-    assert str(allocate(D("1250.25"), "SPLIT_EVEN", 1, D("1250.25"))) == "0.00"
-    assert str(allocate(D("1250.25"), "SPLIT_EVEN", 1, D("2000.00"))) == "0.00"
+    due = D("1250.25")
+    first = allocate(due, "SPLIT_EVEN", 1, Z)
+    assert str(first) == "625.12"
+    # cutoff 1 recalculated after the whole month is already deducted elsewhere
+    assert str(allocate(due, "SPLIT_EVEN", 1, due)) == "0.00"
+    # cutoff 2 with cutoff 1 already deducted gets exactly the remainder
+    second = allocate(due, "SPLIT_EVEN", 2, first)
+    assert str(second) == "625.13"
+    assert first + second == due
+    # partial prior deduction caps cutoff 1
+    assert str(allocate(due, "SPLIT_EVEN", 1, D("1000.00"))) == "250.25"
+    assert str(allocate(due, "SPLIT_EVEN", 1, D("2000.00"))) == "0.00"
+
+
+@pytest.mark.parametrize("cents", range(0, 40))
+def test_two_dp_inputs_always_sum_to_monthly(cents):
+    due = D("1000.00") + D(cents) / 100
+    a = allocate(due, "SPLIT_EVEN", 1, Z)
+    b = allocate(due, "SPLIT_EVEN", 2, a)
+    assert a + b == due
 
 
 def test_monthly_schedule_deducts_full():
@@ -58,7 +68,14 @@ def test_monthly_schedule_deducts_full():
 
 def test_result_rounded_to_two_places():
     assert str(allocate(D("100"), "FIRST_CUTOFF", 1, Z)) == "100.00"
-    assert str(allocate(D("100.005"), "FIRST_CUTOFF", None, Z)) == "100.01"
+    assert str(allocate(D("100.50"), "FIRST_CUTOFF", None, Z)) == "100.50"
+
+
+@pytest.mark.parametrize("due,done", [(D("100.005"), Z), (D("100.00"), D("0.005"))])
+def test_more_than_two_decimal_places_rejected(due, done):
+    with pytest.raises(ValueError) as e:
+        allocate(due, "SPLIT_EVEN", 1, done)
+    assert "005" not in str(e.value)
 
 
 @pytest.mark.parametrize("rule", ["", "split_even", "BOTH", None])

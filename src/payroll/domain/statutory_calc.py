@@ -82,6 +82,8 @@ def _check_amount(value: Decimal, name: str) -> None:
         raise ValueError(f"{name} must be a finite Decimal")
     if value < 0:
         raise ValueError(f"{name} must not be negative")
+    if value != money(value):
+        raise ValueError(f"{name} must have at most 2 decimal places")
 
 
 def allocate(monthly_due: Decimal, rule: str, cutoff_no: int | None,
@@ -96,7 +98,7 @@ def allocate(monthly_due: Decimal, rule: str, cutoff_no: int | None,
         raise ValueError("unknown allocation rule")
     if cutoff_no is not None and (type(cutoff_no) is not int or cutoff_no not in (1, 2)):
         raise ValueError("cutoff_no must be None, 1 or 2")
-    remaining = max(monthly_due - already_deducted, Decimal(0))
+    remaining = max(monthly_due - already_deducted, _ZERO)
     if cutoff_no is None:
         return money(remaining)
     if rule == "SPLIT_EVEN":
