@@ -63,15 +63,82 @@ def test_finalized_has_no_watermark(repo, tmp_path):
     assert b"NOT FINAL" not in render(repo, tmp_path, finalized(repo))[1]
 
 
+def _info(data: bytes) -> bytes:
+    start = data.index(b"/Author") if b"/Author" in data else data.index(b"/Title")
+    start = min(start, data.index(b"/Title"))
+    return data[max(0, start - 200):data.index(b">>", start) + 2]
+
+
 def test_ids_masked(repo, tmp_path):
-    for pid in (draft(repo),):
-        data = render(repo, tmp_path, pid)[1]
-        for full in FULL.values():
-            assert full.encode() not in data
-            assert full.replace("-", "").encode() not in data
-            assert full[-4:].encode() in data
-    # metadata carries no ids or names
-    assert b"Test" not in data.split(b"/Title")[1].split(b">>")[0]
+    from payroll.services.payslip_service import mask_id
+    data = render(repo, tmp_path, draft(repo))[1]
+    for full in FULL.values():
+        assert full.encode() not in data
+        assert full.replace("-", "").encode() not in data
+        assert mask_id(full).encode() in data
+        assert mask_id(full)[-4:] == full.replace("-", "")[-4:]
+    info = _info(data)
+    for full in FULL.values():
+        assert full.encode() not in info and full.replace("-", "").encode() not in info
+    for name in (b"Fake", b"Test", b"EMP-0001"):
+        assert name not in info
+    for key in (b"/Title", b"/Author", b"/Subject", b"/Creator", b"/Producer"):
+        assert key in data
+
+
+def test_mask_id_last_four_alphanumeric():
+    from payroll.services.payslip_service import mask_id
+    assert mask_id("12-345678901-2") == "***-**-9012"
+    assert mask_id("1234 5678 9012-") == "***-**-9012"
+    assert mask_id("12") == "***" and mask_id(None) == ""
+
+
+@pytest.mark.parametrize("stored", ["", "PENDING", "  draft "])
+def test_watermark_fails_closed_on_unknown_status(repo, tmp_path, stored):
+    p = draft(repo)
+    repo.update("Payroll_Records", "payroll_id", p, {"status": stored})
+    assert render(repo, tmp_path, p)[1].count(b"NOT FINAL") == 1
+
+
+def test_watermark_once_per_page_and_long_text_fits(repo, tmp_path):
+    import re
+    p = draft(repo)
+    repo.append("Settings", {"key": "company_name", "value": "Long Co " * 60})
+    repo.update("Employees", "employee_id", "EMP-0001", {"position": "P" * 300})
+    data = render(repo, tmp_path, p)[1]
+    assert data.count(b"NOT FINAL") == len(re.findall(rb"/Type /Page(?!s)", data))
+    assert b"P" * 300 not in data and b"Long Co " * 60 not in data
+
+
+def test_continuation_pages_have_header_and_no_watermark(repo, tmp_path):
+    import re
+    p = finalized(repo)
+    for i in range(40):
+        AdjustmentService(repo).add_adjustment(p, "basic_salary", D("1.00"),
+                                               f"Reason number {i}", "d", "adj")
+    data = render(repo, tmp_path, p)[1]
+    pages = len(re.findall(rb"/Type /Page(?!s)", data))
+    assert pages >= 2
+    assert b"NOT FINAL" not in data
+    assert data.count(b"PAYSLIP") >= pages  # compact header repeated on each page
+    assert b"Reason number 39" in data
+
+
+def test_company_fallback_logs_warning(repo, tmp_path, caplog):
+    import logging
+    with caplog.at_level(logging.WARNING):
+        render(repo, tmp_path, draft(repo))
+    assert any("company_name" in r.getMessage() for r in caplog.records)
+
+
+def test_deduction_adjustment_lowers_net(repo, tmp_path):
+    p = finalized(repo)
+    orig = D(str(next(r for r in repo.read_all("Payroll_Records")
+                      if r["payroll_id"] == p)["net_pay"]))
+    AdjustmentService(repo).add_adjustment(p, "sss_ee", D("30.00"), "Late SSS fix", "d", "adj")
+    data = render(repo, tmp_path, p)[1]
+    assert b"-30.00" in data  # impact
+    assert f"{orig - D('30.00'):,.2f}".encode() in data  # adjusted net lowered by 30
 
 
 def test_adjusted_lists_adjustments_and_totals(repo, tmp_path):

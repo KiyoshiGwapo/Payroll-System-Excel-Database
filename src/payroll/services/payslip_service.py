@@ -7,10 +7,12 @@ characters; PDF metadata is generic. The PDF is written uncompressed and determi
 (pageCompression=0, invariant=1) so tests can search its text. Error text never carries
 amounts or IDs.
 """
+import logging
 import re
 from pathlib import Path
 
 from reportlab.lib.pagesizes import A4
+from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen.canvas import Canvas
 
 from payroll.domain.money import money
@@ -19,8 +21,9 @@ from payroll.services.adjustment_service import AdjustmentService
 from payroll.services.payroll_service import PayrollService, _num, period_from_id
 from payroll.services.report_service import net_adjustment_impact
 
+log = logging.getLogger(__name__)
 WATERMARK = "NOT FINAL"
-WATERMARK_STATUSES = ("DRAFT", "REVIEWED")
+FINAL_STATUSES = ("FINALIZED", "ADJUSTED")  # anything else is watermarked (fail closed)
 CURRENCY = "PHP"
 _ID_FIELDS = (("TIN", "tin"), ("SSS", "sss_no"), ("PhilHealth", "philhealth_no"),
               ("Pag-IBIG", "pagibig_no"))
@@ -40,12 +43,22 @@ def fmt(value) -> str:
 
 def mask_id(value) -> str:
     """Last 4 characters only, e.g. ***-**-1234. Short values are fully masked."""
-    s = re.sub(r"\s", "", str(value or ""))
+    s = re.sub(r"[^A-Za-z0-9]", "", str(value or ""))
     if not s:
         return ""
     if len(s) <= 4:
         return "***"
     return "***-**-" + s[-4:]
+
+
+def fit(text, font: str, size: float, max_width: float) -> str:
+    """Truncate with an ellipsis so the text never runs past max_width."""
+    t = str(text or "")
+    if stringWidth(t, font, size) <= max_width:
+        return t
+    while t and stringWidth(t + "...", font, size) > max_width:
+        t = t[:-1]
+    return t + "..."
 
 
 def _label(field_name: str) -> str:
@@ -62,6 +75,7 @@ class PayslipService:
         for r in self.repo.read_all("Settings"):
             if r["key"] == key and str(r["value"] or "").strip():
                 return str(r["value"]).strip()
+        log.warning("Setting company_name is missing or blank; payslip uses a generic name.")
         return default
 
     def render_payslip(self, payroll_id: str, out_dir: Path) -> Path:
@@ -88,7 +102,7 @@ class PayslipService:
         c.setSubject("Payslip")
         c.setCreator("Payroll System")
         w, h = A4
-        mark = status in WATERMARK_STATUSES
+        mark = status not in FINAL_STATUSES
 
         def new_page() -> float:
             if mark:
@@ -101,33 +115,43 @@ class PayslipService:
                 c.restoreState()
             return h - 50
 
-        y = new_page()
         left, right = 40, w - 40
         mid = w / 2
-        c.setFillGray(0)
-        c.setFont("Helvetica-Bold", 14)
-        c.drawString(left, y, company)
-        c.drawRightString(right, y, "PAYSLIP")
-        y -= 18
-        c.setFont("Helvetica", 10)
-        c.drawString(left, y, f"Period: {period_text}")
-        c.drawRightString(right, y, f"[{status}]")
-        y -= 14
-        name = " ".join(str(employee[k] or "").strip()
-                        for k in ("first_name", "middle_name", "last_name")
+        badge = status or "UNKNOWN"
+        name = " ".join(str(employee[k]).strip() for k in ("first_name", "middle_name", "last_name")
                         if employee.get(k) and str(employee[k]).strip())
-        c.drawString(left, y, f"Employee: {employee['employee_id']}  {name}")
-        y -= 14
-        pos = " / ".join(str(employee[k]).strip() for k in ("position", "department")
-                         if employee.get(k) and str(employee[k]).strip())
-        c.drawString(left, y, pos)
-        c.drawRightString(right, y, f"Salary Type: {str(row['salary_type'] or '').title()}")
-        y -= 14
-        ids = "   ".join(f"{lbl}: {mask_id(employee.get(col))}" for lbl, col in _ID_FIELDS
-                         if employee.get(col))
-        if ids:
-            c.drawString(left, y, ids)
+
+        def header(compact: bool) -> float:
+            y = new_page()
+            c.setFillGray(0)
+            c.setFont("Helvetica-Bold", 14)
+            c.drawString(left, y, fit(company, "Helvetica-Bold", 14, mid - left - 10))
+            c.drawRightString(right, y, "PAYSLIP")
+            y -= 18
+            c.setFont("Helvetica", 10)
+            c.drawString(left, y, f"Period: {period_text}")
+            c.drawRightString(right, y, f"[{badge}]")
             y -= 14
+            c.drawString(left, y, fit(f"Employee: {employee['employee_id']}  {name}",
+                                      "Helvetica", 10, right - left))
+            y -= 14
+            if compact:
+                return y
+            pos = " / ".join(str(employee[k]).strip() for k in ("position", "department")
+                             if employee.get(k) and str(employee[k]).strip())
+            sal = f"Salary Type: {str(row['salary_type'] or '').title()}"
+            c.drawString(left, y, fit(pos, "Helvetica", 10,
+                                      right - left - stringWidth(sal, "Helvetica", 10) - 10))
+            c.drawRightString(right, y, sal)
+            y -= 14
+            ids = "   ".join(f"{lbl}: {mask_id(employee.get(col))}" for lbl, col in _ID_FIELDS
+                             if employee.get(col))
+            if ids:
+                c.drawString(left, y, fit(ids, "Helvetica", 10, right - left))
+                y -= 14
+            return y
+
+        y = header(False)
         c.line(left, y, right, y)
         y -= 16
 
@@ -172,13 +196,12 @@ class PayslipService:
             for a in adjustments:
                 if y < 120:
                     c.showPage()
-                    y = new_page()
-                    c.setFillGray(0)
+                    y = header(True) - 8
                     c.setFont("Helvetica", 9)
-                c.drawString(left, y, _label(a["field_name"]))
+                c.drawString(left, y, fit(_label(a["field_name"]), "Helvetica", 9, 112))
                 c.drawRightString(left + 180, y, fmt(a["adjustment_amount"]))
                 c.drawString(left + 190, y, str(a["adjusted_at"] or "")[:10])
-                c.drawString(left + 270, y, str(a["reason"] or "")[:60])
+                c.drawString(left + 270, y, fit(a["reason"], "Helvetica", 9, right - left - 270))
                 y -= 12
             y -= 8
             c.setFont("Helvetica-Bold", 10)
@@ -192,13 +215,13 @@ class PayslipService:
 
         if y < 90:
             c.showPage()
-            y = new_page()
-            c.setFillGray(0)
+            y = header(True) - 8
         c.setFont("Helvetica", 9)
         for lbl, who, when in (("Prepared by", "created_by", "created_at"),
                                ("Reviewed by", "reviewed_by", "reviewed_at"),
                                ("Finalized by", "finalized_by", "finalized_at")):
-            c.drawString(left, y, f"{lbl}: {row[who] or ''}   {str(row[when] or '')[:10]}")
+            c.drawString(left, y, fit(f"{lbl}: {row[who] or ''}   {str(row[when] or '')[:10]}",
+                                      "Helvetica", 9, right - left))
             y -= 12
         c.showPage()
         c.save()
