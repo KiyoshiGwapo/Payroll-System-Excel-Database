@@ -33,7 +33,9 @@ def test_monthly_brackets(taxable, expected):
 
 @pytest.mark.parametrize("taxable, expected", [
     ("10000", "0.00"),          # first bracket
+    ("10417", "0.00"),          # exact bracket start: 0 + 0 x 0.15
     ("16666", "937.35"),        # (16666-10417) x 0.15 = 6249 x 0.15
+    ("16667", "1250.00"),       # exact bracket start: 1250 + 0 x 0.20
     ("25000", "2916.60"),       # 1250 + 8333 x 0.20 = 1250 + 1666.60
     ("33333", "5416.67"),       # bracket start
     ("83333", "20416.67"),      # bracket start
@@ -67,6 +69,25 @@ def test_zero_taxable_is_zero():
 def test_rounds_half_up_at_the_cent():
     # (20833.50 - 20833) x 0.15 = 0.075 -> 0.08
     assert str(withholding_tax(D("20833.50"), "MONTHLY", TABLE, ON)) == "0.08"
+
+
+def test_rounds_half_up_not_half_even_on_exact_tie():
+    # 2500 + (33333.025 - 33333) x 0.20 = 2500.005 exactly; half-up -> 2500.01
+    # (half-even would give 2500.00, so this case discriminates the rounding mode)
+    assert str(withholding_tax(D("33333.025"), "MONTHLY", TABLE, ON)) == "2500.01"
+
+
+@pytest.mark.parametrize("period, taxable, expected", [
+    ("MONTHLY", "20832.99", "0.00"),        # just below 20833 start
+    ("MONTHLY", "20833.01", "0.00"),        # 0.01 x 0.15 = 0.0015 -> 0.00
+    ("MONTHLY", "33332.99", "1875.00"),     # 12499.99 x 0.15 = 1874.9985 -> 1875.00
+    ("MONTHLY", "33333.01", "2500.00"),     # 2500 + 0.01 x 0.20 = 2500.002
+    ("SEMI_MONTHLY", "10416.99", "0.00"),   # just below 10417 start
+    ("SEMI_MONTHLY", "16666.99", "937.50"), # 6249.99 x 0.15 = 937.4985 -> 937.50
+    ("SEMI_MONTHLY", "16667.01", "1250.00"),  # 1250 + 0.01 x 0.20 = 1250.002
+])
+def test_one_cent_around_bracket_boundaries(period, taxable, expected):
+    assert str(withholding_tax(D(taxable), period, TABLE, ON)) == expected
 
 
 def test_result_is_quantized_to_two_places():
