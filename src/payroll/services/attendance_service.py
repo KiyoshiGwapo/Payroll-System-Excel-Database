@@ -1,4 +1,5 @@
 """Manual attendance entry. Never calculates or finalizes payroll."""
+import re
 from datetime import datetime
 from decimal import Decimal
 
@@ -21,6 +22,16 @@ class PeriodLocked(Exception):
 
 def _num(value) -> Decimal:
     return Decimal(str(value)) if value not in (None, "") else Decimal(0)
+
+
+def next_attendance_id(repo: ExcelRepository) -> str:
+    """Next ATT-000001 style id: highest numeric suffix in use plus one."""
+    top = 0
+    for row in repo.read_all("Attendance_Records"):
+        m = re.fullmatch(r"ATT-(\d+)", str(row["attendance_id"] or "").strip())
+        if m:
+            top = max(top, int(m.group(1)))
+    return f"ATT-{top + 1:06d}"
 
 
 class AttendanceService:
@@ -49,8 +60,8 @@ class AttendanceService:
             )
         if self._is_locked(employee_id, period.period_id):
             raise PeriodLocked(
-                f"Payroll for {employee_id} in period {period.period_id} is finalized; "
-                "use an adjustment instead."
+                "Payroll for this employee and period is already finalized; "
+                "use Payroll_Adjustments."
             )
         now = datetime.now().isoformat(timespec="seconds")
         values = {f: str(getattr(att, f)) for f in _FIELDS}
@@ -58,11 +69,10 @@ class AttendanceService:
         if existing:
             self.repo.update(
                 "Attendance_Records", "attendance_id", existing["attendance_id"],
-                {**values, "source": "MANUAL", "updated_by": user, "updated_at": now},
+                {**values, "status": "REVIEWED", "updated_by": user, "updated_at": now},
             )
             return existing["attendance_id"]
-        n = len(self.repo.read_all("Attendance_Records")) + 1
-        aid = f"ATT-{n:06d}"
+        aid = next_attendance_id(self.repo)
         self.repo.append(
             "Attendance_Records",
             {

@@ -6,7 +6,7 @@ from payroll.domain.models import Attendance
 from payroll.domain.period_calc import semi_monthly_periods
 from payroll.repository.excel_repository import ExcelRepository
 from payroll.repository.schema import create_workbook
-from payroll.services.attendance_service import AttendanceService, PeriodLocked
+from payroll.services.attendance_service import AttendanceService, PeriodLocked, next_attendance_id
 
 PERIOD = semi_monthly_periods(2026, 12)[0]  # 15 days
 
@@ -63,7 +63,7 @@ def test_finalized_period_locked(repo, status):
     svc = AttendanceService(repo)
     with pytest.raises(PeriodLocked) as exc:
         svc.save_manual("EMP-0001", PERIOD, Attendance(regular_days=D("10")), "hr1")
-    assert "12345" not in str(exc.value)
+    assert "12345" not in str(exc.value) and "EMP-0001" not in str(exc.value)
     assert repo.read_all("Attendance_Records") == []
     # other employees and draft payroll are not locked
     svc.save_manual("EMP-0002", PERIOD, Attendance(regular_days=D("10")), "hr1")
@@ -76,3 +76,40 @@ def test_draft_payroll_does_not_lock(repo):
          "status": "DRAFT"},
     )
     AttendanceService(repo).save_manual("EMP-0001", PERIOD, Attendance(regular_days=D("10")), "hr1")
+
+
+def test_edit_keeps_provenance_and_sets_reviewed(repo):
+    repo.append(
+        "Attendance_Records",
+        {"attendance_id": "ATT-000001", "employee_id": "EMP-0001",
+         "period_id": PERIOD.period_id, "source": "IMPORT", "import_id": "IMP-000001",
+         "regular_days": "9", "status": "IMPORTED", "created_by": "imp"},
+    )
+    svc = AttendanceService(repo)
+    aid = svc.save_manual("EMP-0001", PERIOD, Attendance(regular_days=D("12")), "hr1")
+    assert aid == "ATT-000001"
+    rows = repo.read_all("Attendance_Records")
+    assert len(rows) == 1
+    assert rows[0]["source"] == "IMPORT" and rows[0]["import_id"] == "IMP-000001"
+    assert rows[0]["status"] == "REVIEWED"
+    assert svc.get("EMP-0001", PERIOD.period_id).regular_days == D("12")
+
+
+def test_finalized_period_blocks_edit_of_existing_row(repo):
+    svc = AttendanceService(repo)
+    svc.save_manual("EMP-0001", PERIOD, Attendance(regular_days=D("10")), "hr1")
+    repo.append(
+        "Payroll_Records",
+        {"payroll_id": "P1", "employee_id": "EMP-0001", "period_id": PERIOD.period_id,
+         "status": "FINALIZED"},
+    )
+    before = repo.read_all("Attendance_Records")
+    with pytest.raises(PeriodLocked):
+        svc.save_manual("EMP-0001", PERIOD, Attendance(regular_days=D("12")), "hr2")
+    assert repo.read_all("Attendance_Records") == before
+
+
+def test_next_id_uses_max_suffix_not_count(repo):
+    for n in (1, 3):
+        repo.append("Attendance_Records", {"attendance_id": f"ATT-{n:06d}"})
+    assert next_attendance_id(repo) == "ATT-000004"
