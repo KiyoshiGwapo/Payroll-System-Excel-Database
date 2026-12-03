@@ -99,3 +99,39 @@ Task 5.2: fix round 2/5 (8a1a52d; test + closing refactor; controller verified d
 Task 5.2: complete (commits 9b72f74..8a1a52d)
 Task 5.2: minor (deferred): known-employee errors echo full employee_id (acceptable, internal code); race between _period_state and append_multi guarded only by file lock; DRAFT/REVIEWED payroll not blocked at import (Phase 6)
 Phase 5 complete (5.1-5.2).
+## Phase 6
+Ruling: stale-attendance duty (Task 5.1) is met in 6.2: finalize recomputes from current attendance/tables and blocks if stored DRAFT/REVIEWED figures differ — robust without cross-service hooks — cost: one extra compute at finalize
+Ruling: compute_payroll validates already_deducted keys (sss, philhealth, pagibig EE/ER components) in 6.1 — closes Task 4.6 deferred finding
+Task 6.1: implemented 709f441 (452 pass, red first). Concerns: no warnings column in Payroll_Records (warnings only in create_draft audit text; recalc doesn't persist); recalc/set_other_items not audited; pay_schedule mismatch rejected; no concurrency lock
+Task 6.1: review round 0: Important x2 — I-1 same-month already_deducted logic untested (mutations survive: zeros, self-inclusion, ignoring month); I-2 Settings statutory_allocation_rule ignored (hard-wired SPLIT_EVEN)
+Ruling: read Settings statutory_allocation_rule (absent -> SPLIT_EVEN, invalid -> ValueError); audit EDIT row for recalc/set_other_items (field names only); no warnings column; no is_active check — schema fixed / not in brief — cost: none
+Task 6.1: fix round 1/5 dispatched (resumed implementer, base 709f441)
+Task 6.1: fix round 1/5 done 09b16b6 (466 pass); controller ran mutations (a zeros, b self-include, c month ignored): all killed; scoped re-review pending
+Task 6.1: re-review round 1: Important x2 — I-1 payroll update + EDIT audit row are two saves (not atomic); I-2 cap-binds test asserts half-deducted state w/o noting both cutoffs must be recalculated. minors: SPLIT_EVEN setting case non-discriminating, blank setting untested
+Ruling: new repo method does update + append in ONE save (reused by 6.2 finalize); semantic kept (recalc one cutoff can under-deduct until sibling recalculated) and documented + tested after both recalculated
+Task 6.1: fix round 2/5 dispatched (base 09b16b6)
+Task 6.1: fix round 2/5 (ae6d7f6; controller verified update_and_append validates before one save + 472 pass)
+Task 6.1: complete (commits 8df4493..ae6d7f6)
+Task 6.1: minor (deferred): SPLIT_EVEN setting read only spy-tested (same numbers as default); new repo atomicity tests not mutation-checked; create_draft doesn't check is_active; abandoned DRAFT/REVIEWED rows count toward already_deducted until 6.4 deletes drafts
+Task 6.2: implemented 40f4b36 (492 pass, red first). Concerns: SoD defaults ON when setting missing (D6); preparer = created_by; return_to_draft clears reviewed_* with "" because ws.cell(value=None) is ignored by openpyxl (repo.update cannot clear a cell with None — pre-existing quirk)
+Task 6.2: review round 0 (opus): no Critical; Important x3 — I1 Tax_Table verified check ignores period_type (semi-monthly finalizes on unverified rows); I2 garbage verified_at counts as verified (also tables._is_verified); I3 no compare-and-set on status inside update_and_append (stale status write). minors: M9 repo.update cannot clear a cell with None (latent trap for 6.3/6.4); SoD compare exact string / blank created_by; blank user accepted; test gaps; missing employee message
+Ruling: fix I1-I3, M9, M2, M3, M1, M6 in round 1; verified garbage/future date = unverified in both workflow and domain tables
+Ruling (deferred): M4 Settings rows' verified_by/at not checked at finalize (docs say any required config); M7 audit_id from len() racy under concurrent writers; M8 private-name imports; role enforcement (HR_APPROVER, SECURITY.md:17) belongs to UI/Phase 8 — MUST be handled there
+Task 6.2: fix round 1/5 dispatched (resumed implementer, base 40f4b36)
+Task 6.2: fix round 1/5 done 3925948 (519 pass); controller mutations (CAS off, tax period filter off, verified_by ignored) all killed; scoped re-review pending
+Task 6.2: complete (commits ae6d7f6..3925948, review clean after 1 fix round)
+Task 6.2: minor (deferred): workflow 'Employee not found for this payroll.' path untested; mangled long-whitespace line in workflow_service.py _in_force_rows condition (wrap in parentheses); return_to_draft now clears with None not ""; M4/M7/M8 deferred as ruled
+Task 6.3: implemented 9799d43 (542 pass, red first). Concern: adjustments are per field; adjusting a component does not cascade into gross/total_earnings/net_pay columns (per brief) — reviewer to judge; Phase 7/8 must handle
+Task 6.3: review round 0: spec PASS, no Critical; Important x1 (concurrent adjusters: expected status ADJUSTED still matches after another adjustment lands; previous_value/ids can race) — PARKED
+Ruling: parked as documented single-writer limitation (same root as 6.2 M7 audit-id len+1); Phase 8 UI must serialise writers (file lock / single instance) — cost: concurrent adjusters could chain wrongly; effective_value still sums correctly
+Ruling: adjustments stay per-field; reports must use effective_value(net_pay) alone OR component rows alone, never sum net_pay_impact over all rows; UI should treat derived columns (total_earnings, gross_salary, total_deductions, net_pay) with a warning — Phase 7/8 duty
+Task 6.3: fix round 1/5 dispatched (magnitude cap/InvalidOperation->ValueError, real stale-status test, assert->raise, DERIVED_FIELDS)
+Task 6.3: fix round 1/5 (07981e1; controller verified CAS-off mutation fails the new stale test; 544 pass)
+Task 6.3: complete (commits 3925948..07981e1)
+Task 6.4: implemented 311305a (562 pass). review round 0: spec PASS, no Critical, adversarial delete-hole check found no path to delete FINALIZED/ADJUSTED/adjustment/audit rows; Important x2 — I-1 payroll_id reused after deleting highest draft (ambiguous audit trail); I-2 already_deducted-after-delete test not discriminating
+Ruling: IDs derived from max suffix over Payroll_Records and DELETE_DRAFT audit entity_ids — never reuse
+Task 6.4: fix round 1/5 dispatched (base 311305a)
+Task 6.4: fix round 1/5 (75e10e5; controller mutation: _already_deducted zeros fails the new test; 565 pass)
+Task 6.4: complete (commits 07981e1..75e10e5)
+Task 6.4: minor (deferred): audit_id len+1 racy under concurrent writers; repo KeyError message includes the full key (existing update pattern); openpyxl delete_rows behavior on the real workbook template unverified
+Phase 6 complete (6.1-6.4).

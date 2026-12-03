@@ -39,11 +39,11 @@ Update this file when you start or finish a task. Follow the rules in [RULES.md]
 - [ ] Attendance review and edit before payroll
 
 ## Phase 4 — Payroll Workflow
-- [ ] PayrollService: create DRAFT, block duplicates
-- [ ] WorkflowService: state machine and audit logs
-- [ ] Finalize: lock, backup, block duplicate finalization
-- [ ] AdjustmentService: adjustment records, ADJUSTED status, net impact
-- [ ] Block deletion of finalized payroll
+- [x] PayrollService: create DRAFT, block duplicates
+- [x] WorkflowService: state machine and audit logs
+- [x] Finalize: lock, backup, block duplicate finalization
+- [x] AdjustmentService: adjustment records, ADJUSTED status, net impact
+- [x] Block deletion of finalized payroll
 
 ## Phase 5 — UI
 - [ ] Payroll Records list with status badges
