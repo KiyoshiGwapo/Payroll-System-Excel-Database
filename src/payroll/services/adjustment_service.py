@@ -5,9 +5,14 @@ to Payroll_Adjustments. add_adjustment is ONE atomic save: adjustment row + audi
 payroll status -> ADJUSTED, compare-and-set on the status that was read. Reports use
 effective_value() (original + adjustments) so nothing is counted twice. Error text never
 carries amounts or full IDs.
+
+Known limitation (parked): single writer. Adjustment and audit ids are len+1 of the
+sheet, and the compare-and-set only guards the payroll status, so two simultaneous
+adjusters could collide on ids. Same root cause as the audit-id scheme in the workflow
+service.
 """
 from datetime import datetime
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 from payroll.domain.money import money
 from payroll.repository.excel_repository import ExcelRepository
@@ -26,7 +31,23 @@ ADJUSTABLE_FIELDS: dict[str, int] = {
     "net_pay": 1,
     "sss_er": 0, "sss_ec": 0, "philhealth_er": 0, "pagibig_er": 0,
 }
-assert set(ADJUSTABLE_FIELDS) == set(_RESULT_COLUMNS)
+
+# Columns that are sums of other columns. Adjustments are per field and do NOT cascade:
+# adjusting basic_salary does not change total_earnings, gross_salary or net_pay. Reports
+# must use effective_value("net_pay") alone, OR the component rows alone; never sum
+# net_pay_impact over all rows together with net_pay adjustments (double counting).
+DERIVED_FIELDS = ("total_earnings", "gross_salary", "total_deductions", "net_pay")
+
+MAX_ADJUSTMENT = Decimal("99999999.99")  # magnitude cap; sign/negative-result not checked
+
+
+def _check_classification() -> None:
+    # explicit raise (not assert) so it survives python -O
+    if set(ADJUSTABLE_FIELDS) != set(_RESULT_COLUMNS):
+        raise RuntimeError("ADJUSTABLE_FIELDS must classify exactly the payroll money columns.")
+
+
+_check_classification()
 
 _CENT = Decimal("0.01")
 
@@ -61,9 +82,15 @@ class AdjustmentService:
             raise ValueError("Adjustment amount must be a finite Decimal.")
         if amount == 0:
             raise ValueError("Adjustment amount cannot be zero.")
-        if amount != amount.quantize(_CENT):
+        if abs(amount) > MAX_ADJUSTMENT:
+            raise ValueError("Adjustment amount is outside the allowed range.")
+        try:
+            rounded = amount.quantize(_CENT)
+        except InvalidOperation:
+            raise ValueError("Adjustment amount is not a valid money amount.") from None
+        if amount != rounded:
             raise ValueError("Adjustment amount must have at most 2 decimal places.")
-        return amount.quantize(_CENT)
+        return rounded
 
     def list_adjustments(self, payroll_id: str) -> list[dict]:
         """Adjustments for one payroll, oldest first (the sheet is append-only)."""

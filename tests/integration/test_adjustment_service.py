@@ -6,7 +6,7 @@ from test_workflow_service import A, build
 
 from payroll.repository.excel_repository import ExcelRepository, StaleWrite
 from payroll.services.adjustment_service import (
-    ADJUSTABLE_FIELDS, AdjustmentService, NotAdjustable,
+    ADJUSTABLE_FIELDS, DERIVED_FIELDS, AdjustmentService, NotAdjustable,
 )
 from payroll.services.payroll_service import _RESULT_COLUMNS, PayrollService
 from payroll.services.workflow_service import WorkflowService
@@ -131,16 +131,37 @@ def test_net_pay_impact_for_deduction_field_is_negated(repo, pid):
     assert impacts == [D("-50.00"), D("20.00"), D("0.00"), D("-7.00")]
 
 
-def test_stale_status_aborts_without_writing(repo, pid, monkeypatch):
-    real = ExcelRepository.update_and_append
+def test_status_changed_between_read_and_save_raises_stale_and_writes_nothing(
+        repo, pid, monkeypatch):
+    real = PayrollService._payroll_row
 
-    def boom(self, *a, **k):
-        raise StaleWrite("x")
-    monkeypatch.setattr(ExcelRepository, "update_and_append", boom)
+    def racing(self, payroll_id):
+        r = real(self, payroll_id)
+        if r["status"] == "FINALIZED":  # another writer moves it on after our read
+            repo.update_and_append("Payroll_Records", "payroll_id", payroll_id,
+                                   {"status": "ADJUSTED"}, {})
+        return r
+    monkeypatch.setattr(PayrollService, "_payroll_row", racing)
+    audits = len(repo.read_all("Audit_Logs"))
     with pytest.raises(StaleWrite):
         AdjustmentService(repo).add_adjustment(pid, "basic_salary", D("1.00"), "r", "d", "adj")
-    monkeypatch.setattr(ExcelRepository, "update_and_append", real)
     assert repo.read_all("Payroll_Adjustments") == []
+    assert len(repo.read_all("Audit_Logs")) == audits
+
+
+def test_derived_fields_are_adjustable_columns():
+    assert set(DERIVED_FIELDS) <= set(ADJUSTABLE_FIELDS)
+
+
+def test_absurd_amounts_rejected_and_cap_boundary(repo, pid):
+    svc = AdjustmentService(repo)
+    for bad in (D("1E+30"), D("-1E+30"), D("100000000.00"), D("1E+400")):
+        with pytest.raises(ValueError) as e:
+            svc.add_adjustment(pid, "basic_salary", bad, "r", "d", "adj")
+        assert "E+" not in str(e.value)
+    assert repo.read_all("Payroll_Adjustments") == []
+    svc.add_adjustment(pid, "basic_salary", D("99999999.99"), "r", "d", "adj")
+    assert len(repo.read_all("Payroll_Adjustments")) == 1
 
 
 def test_list_other_payroll_empty_and_unknown_effective(repo, pid):
