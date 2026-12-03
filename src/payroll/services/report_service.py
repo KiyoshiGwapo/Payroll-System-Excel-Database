@@ -27,6 +27,18 @@ _MONTH_RE = re.compile(r"[0-9]{4}-(0[1-9]|1[0-2])")
 _ZERO = Decimal("0.00")
 
 
+def net_adjustment_impact(adjustments: list[dict]) -> tuple[Decimal, bool]:
+    """Net pay impact of one payroll's adjustments, plus an overlap flag. Shared by the
+    reports and the payslip so the ruling lives in one place."""
+    net = [a for a in adjustments if a["field_name"] == "net_pay"]
+    comp = [a for a in adjustments if a["field_name"] in COMPONENT_FIELDS]
+    if net:
+        impact = sum((_num(a["net_pay_impact"]) for a in net), _ZERO)
+    else:
+        impact = sum((_num(a["net_pay_impact"]) for a in comp), _ZERO)
+    return money(impact), bool(net and comp)
+
+
 @dataclass
 class SummaryRow:
     payroll_id: str
@@ -74,13 +86,7 @@ class ReportService:
 
     @staticmethod
     def _net_impact(adjustments: list[dict]) -> tuple[Decimal, bool]:
-        net = [a for a in adjustments if a["field_name"] == "net_pay"]
-        comp = [a for a in adjustments if a["field_name"] in COMPONENT_FIELDS]
-        if net:
-            impact = sum((_num(a["net_pay_impact"]) for a in net), _ZERO)
-        else:
-            impact = sum((_num(a["net_pay_impact"]) for a in comp), _ZERO)
-        return money(impact), bool(net and comp)
+        return net_adjustment_impact(adjustments)
 
     # ---- reports -------------------------------------------------------
     def payroll_summary(self, period_id: str) -> Summary:
