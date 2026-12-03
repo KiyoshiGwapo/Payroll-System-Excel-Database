@@ -64,3 +64,19 @@ Task 4.2: complete (commits fedac49..813b4c6, review clean)
 Task 4.2: minor (deferred): no zero-base or exact floor/ceiling/cap equality tests; sss_monthly skips _check_base; contribution_base treats any non-MONTHLY salary_type as daily; custom_ee not type-checked
 Task 4.3: controller error: my brief had two wrong expected values (100,000 monthly and 800,000 monthly); implementer corrected them (19,166.25 and 247,499.88) — reviewer to recheck
 Task 4.3: review round 0: Important = SEMI_MONTHLY boundary cases 10417 and 16667 untested; minor: half-up test does not discriminate from half-even (use 33333.025 -> 2500.01), no one-cent-below/above cases. NOT yet fixed: user asked to stop; see docs/HANDOFF.md
+Task 4.3: fix round 1/5 (commit db68ffc, tests only, 331 pass) — scoped re-review pending
+Task 4.3: complete (commits 83e3d2e..db68ffc, review clean after 1 fix round)
+Task 4.3: minor (deferred): weak start-point cases (10417, 20832.99, 20833.01, 10416.99 all yield 0.00; consider 10418 semi -> 0.15); comment wording at test_tax_calc.py:36
+Task 4.4: complete (commits db68ffc..ead2f74, review clean; the reviewer's only Important was docs HANDOFF/TASK not refreshed — controller does that at end of Phase 4)
+Task 4.4: minor (deferred): zero tests for pagibig/philhealth compare with == (use str exponent check); disabled components skip _check_base (undocumented by test)
+Task 4.5: review round 0: Important x2 — (1) allocate rejects int 0 but ruling said already_deducted.get(key,0); (2) >2dp monthly_due lets cutoffs sum above due. minor: tautological recalculation test, mixed zero constants
+Ruling: keep Decimal-only strictness; ruling text changed to default Decimal("0.00") for Task 4.6 — project convention rejects int money — cost: 4.6 caller must pass Decimal
+Ruling: allocate fails closed on >2dp inputs — statutory outputs are already money — cost: callers must quantize first
+Task 4.5: fix round 1/5 dispatched (resumed implementer, base 822746a)
+Task 4.5: fix round 1/5 done (commit 8097b49, 403 pass); implementer correctly noted recalc-to-0 case invalid under ruling formula, used already=full due; scoped re-review pending
+Task 4.5: complete (commits ead2f74..8097b49, review clean after 1 fix round)
+Task 4.5: minor (deferred): test_result_rounded_to_two_places no longer tests rounding (rename/remove); "recalc gives same answer" no longer asserted directly; 2dp sum test only varies cents around 1000.00
+Task 4.6: implemented 50b2705 (411 pass; no separate red run); review pending
+Task 4.6: complete (commits 8097b49..50b2705, review clean)
+Task 4.6: minor (deferred): unknown already_deducted key silently = 0 (could double deduct; validate keys); other_earnings/other_deductions silently rounded and negatives not rejected (allocate fails closed — inconsistent); boundary days for NOT_EMPLOYED untested (hired==period.end, separated==period.start); not-employed DAILY employee still gets basic/time deductions (per ruling, untested); wrong comment in test_cutoff2_partial_already_deducted
+Phase 4 complete (4.1-4.6).

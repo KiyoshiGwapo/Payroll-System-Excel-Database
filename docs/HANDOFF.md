@@ -1,13 +1,13 @@
 # HANDOFF — Start Here (next AI agent)
 
-Last updated: 2026-12-02. Read this file first, then `docs/RULES.md`, then `docs/MEMORY.md`.
+Last updated: 2026-12-03. Read this file first, then `docs/RULES.md`, then `docs/MEMORY.md`.
 
 ## 1. Where the project stands
 
 - **Plan:** `docs/superpowers/plans/2026-12-02-hr-payroll-system.md` (10 phases, 0–9; Task 3.5 was added during execution). Requirements source of truth: `The plan.txt`.
 - **Git:** single branch `main` (the old `phase-0-1` branch was merged and deleted on 2026-12-02). Remote `origin` = `https://github.com/KiyoshiGwapo/Payroll-System-Excel-Database.git`; `main` is pushed and up to date. Work directly on `main` unless the user asks for a branch; later pushes need the user's go-ahead.
-- **Tests:** 321 passing. Run: `.venv\Scripts\python -m pytest -q` (project-local venv; recreate with `python -m venv .venv` then `pip install -r requirements.txt` if missing).
-- **Last commit:** `83e3d2e Add withholding tax calculation (Task 4.3)`.
+- **Tests:** 411 passing. Run: `.venv\Scripts\python -m pytest -q` (project-local venv; recreate with `python -m venv .venv` then `pip install -r requirements.txt` if missing).
+- **Last commit:** `50b2705` (Task 4.6 payroll totals; Phase 4 complete). Note: git history was squashed to one base commit `3fef546`, so older hashes in the ledger no longer exist.
 
 | Phase | Status |
 |---|---|
@@ -15,14 +15,13 @@ Last updated: 2026-12-02. Read this file first, then `docs/RULES.md`, then `docs
 | 1 Domain basics (money, periods, status machine) | Done |
 | 2 Workbook layer (schema, ExcelRepository, immutability guard) | Done |
 | 3 Salary calculation (Tasks 3.1–3.5) | Done |
-| 4 Statutory and tax | **In progress**: 4.1 and 4.2 done and reviewed; **4.3 implemented but its review found one Important issue, fix not yet done**; 4.4, 4.5, 4.6 not started |
+| 4 Statutory and tax (4.1-4.6) | Done and reviewed |
 | 5–9 | Not started (attendance, workflow and adjustments, reports and payslip, UI, go-live) |
 
 ## 2. Immediate next steps (in order)
 
-1. **Task 4.3 fix round 1** (tax, `src/payroll/domain/tax_calc.py`, tests in `tests/unit/test_tax_calc.py`). The reviewer found: the SEMI_MONTHLY tests never hit the exact bracket starts 10417 and 16667. Add `("10417", "0.00")` and `("16667", "1250.00")` to the semi-monthly cases. The reviewer also suggested (Minor, recommended and cheap) a tie case that really proves ROUND_HALF_UP: `withholding_tax(D("33333.025"), "MONTHLY", ...)` must be `"2500.01"` (half-even would give `"2500.00"`), plus one-cent-below/above boundary cases (e.g. 33332.99 monthly = `"1875.00"`). The implementation itself is correct; all other expected values were hand-verified. After the fix, do the scoped re-review, then mark Task 4.3 complete.
-2. **Task 4.4** statutory options per employee, **Task 4.5** cutoff allocation without double deduction, **Task 4.6** payroll totals (`compute_payroll`). The exact formulas are in `docs/superpowers/working-notes/phase4-rulings.md` and are binding.
-3. **Phases 5–9** per the plan file.
+1. **Phase 5 onward** (attendance, workflow and adjustments, reports and payslip, UI, go-live) per the plan file. Phase 4 is finished; `compute_payroll` is in `src/payroll/domain/payroll_calc.py`.
+2. Before Phase 6 wires `compute_payroll`, triage the deferred minors for it (ledger-snapshot.md, Task 4.6): an unknown `already_deducted` key silently counts as 0 and could double-deduct, so validate keys; `other_earnings`/`other_deductions` are silently rounded and negatives not rejected.
 4. When all tasks are done: one whole-branch review (see section 5), then `superpowers:finishing-a-development-branch`.
 
 ## 3. How the work has been done (keep doing it this way)

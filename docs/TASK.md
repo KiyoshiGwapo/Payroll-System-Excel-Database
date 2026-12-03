@@ -26,9 +26,9 @@ Update this file when you start or finish a task. Follow the rules in [RULES.md]
 - [x] salary_calc: monthly-paid allocation and proration
 - [x] salary_calc: OT, ND, holiday, rest day, late, undertime
 - [x] statutory_calc: SSS / PhilHealth / Pag-IBIG with EE and ER shares from tables
-- [ ] statutory_calc: allocation across cutoffs with the no-double-deduction check
-- [~] tax_calc: withholding tax from the configured table (implemented; review fix round pending, see HANDOFF.md)
-- [ ] Payroll totals: gross, total deductions, net pay
+- [x] statutory_calc: allocation across cutoffs with the no-double-deduction check
+- [x] tax_calc: withholding tax from the configured table
+- [x] Payroll totals: gross, total deductions, net pay (compute_payroll)
 
 ## Phase 3 — Attendance
 - [ ] Manual attendance entry and validation
