@@ -6,9 +6,10 @@ carries salary amounts or government IDs.
 """
 from datetime import date, datetime
 
-from payroll.domain.models import _blank, _date
+from payroll.domain.models import _date
 from payroll.domain.money import money
 from payroll.domain.period_calc import Period
+from payroll.domain.tables import row_is_verified
 from payroll.domain.status import Status, check_transition
 from payroll.repository.excel_repository import ExcelRepository
 from payroll.services.payroll_service import (
@@ -45,6 +46,11 @@ class WorkflowService:
         except ValueError:
             raise ValueError("Payroll has an unrecognized status.") from None
 
+    @staticmethod
+    def _check_user(user: str) -> None:
+        if not isinstance(user, str) or not user.strip():
+            raise ValueError("A user is required.")
+
     def _sod_on(self) -> bool:
         """Default ON (decision D6) when the setting is missing, blank or unrecognized;
         only an explicit false/no/0/off turns it off."""
@@ -64,11 +70,13 @@ class WorkflowService:
 
     def _transition(self, row: dict, old: Status, new: Status, user: str,
                     changes: dict, details: str, stamp: str) -> None:
+        # compare-and-set on the status this transition was validated against
         audit = self._audit(row, user, old, new, details)
         audit["timestamp"] = stamp
         self.repo.update_and_append(
             "Payroll_Records", "payroll_id", row["payroll_id"],
             {"status": new.value, **changes}, {"Audit_Logs": [audit]},
+            expected={"status": old.value},
         )
 
     def _check_fresh(self, row: dict) -> None:
@@ -81,9 +89,12 @@ class WorkflowService:
                 f"(differs in: {', '.join(stale)}). Recalculate it first."
             )
 
-    def _in_force_rows(self, sheet: str, on: date) -> list[dict]:
+    def _in_force_rows(self, sheet: str, on: date, period_type: str | None = None
+                       ) -> list[dict]:
         rows = []
         for r in self.repo.read_all(sheet):
+            if period_type is not None and                     str(r.get("period_type") or "").strip().upper() != period_type:
+                continue
             start = _date(r.get("effective_from"), "effective_from", sheet)
             end = _date(r.get("effective_to"), "effective_to", sheet)
             if start is not None and start <= on and (end is None or on <= end):
@@ -96,19 +107,21 @@ class WorkflowService:
     def _check_verified(self, row: dict) -> None:
         period: Period = period_from_id(row["period_id"])
         for sheet in _STATUTORY_SHEETS:
-            rows = self._in_force_rows(sheet, period.end)
-            if not rows or any(_blank(r.get("verified_by")) or _blank(r.get("verified_at"))
-                               for r in rows):
+            ptype = period.schedule.strip().upper() if sheet == "Tax_Table" else None
+            rows = self._in_force_rows(sheet, period.end, ptype)
+            if not rows or not all(row_is_verified(r) for r in rows):
                 raise RequiredConfigUnverified(
                     f"{sheet} is not verified for this period; HR must verify it "
                     "before payroll can be finalized."
                 )
         emp = next((e for e in self.repo.read_all("Employees")
                     if e["employee_id"] == row["employee_id"]), None)
-        rule_id = emp["salary_rule_id"] if emp else None
+        if emp is None:
+            raise KeyError("Employee not found for this payroll.")
+        rule_id = emp["salary_rule_id"]
         rule = next((r for r in self.repo.read_all("Salary_Rules")
                      if r["rule_id"] == rule_id), None)
-        if rule is None or _blank(rule.get("verified_by")) or _blank(rule.get("verified_at")):
+        if rule is None or not row_is_verified(rule):
             raise RequiredConfigUnverified(
                 f"Salary rule {rule_id} is not verified; HR must verify it "
                 "before payroll can be finalized."
@@ -116,6 +129,7 @@ class WorkflowService:
 
     # ---- public API ----------------------------------------------------
     def review(self, payroll_id: str, user: str) -> None:
+        self._check_user(user)
         row = self._payroll._payroll_row(payroll_id)
         old = self._status(row)
         check_transition(old, Status.REVIEWED)
@@ -125,19 +139,22 @@ class WorkflowService:
                          {"reviewed_by": user, "reviewed_at": now}, "review", now)
 
     def return_to_draft(self, payroll_id: str, user: str, note: str = "") -> None:
+        self._check_user(user)
         row = self._payroll._payroll_row(payroll_id)
         old = self._status(row)
         check_transition(old, Status.DRAFT)
         now = _now()
         self._transition(row, old, Status.DRAFT, user,
-                         {"reviewed_by": "", "reviewed_at": ""},
+                         {"reviewed_by": None, "reviewed_at": None},
                          f"return_to_draft; note={note}" if note else "return_to_draft", now)
 
     def finalize(self, payroll_id: str, user: str) -> None:
+        self._check_user(user)
         row = self._payroll._payroll_row(payroll_id)
         old = self._status(row)
         check_transition(old, Status.FINALIZED)
-        if self._sod_on() and str(row["created_by"] or "") == user:
+        preparer = str(row["created_by"] or "").strip().casefold()
+        if self._sod_on() and (not preparer or preparer == user.strip().casefold()):
             raise PermissionError(
                 "Segregation of duties: the user who prepared this payroll cannot finalize it."
             )

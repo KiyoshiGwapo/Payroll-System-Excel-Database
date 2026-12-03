@@ -20,6 +20,10 @@ def _plain(value: Any) -> Any:
     return value.value if isinstance(value, Enum) else value
 
 
+class StaleWrite(Exception):
+    """The stored row no longer matches what the caller expected; nothing was written."""
+
+
 class ImmutableRecord(Exception):
     """Raised when an update would alter a finalized or append-only record."""
 
@@ -119,12 +123,16 @@ class ExcelRepository:
         self.update_and_append(sheet, key_col, key, changes, {})
 
     def update_and_append(self, sheet: str, key_col: str, key: Any, changes: dict,
-                          appends: dict[str, list[dict]]) -> None:
+                          appends: dict[str, list[dict]],
+                          expected: dict | None = None) -> None:
         """Update one row and append rows to other sheets in ONE load and ONE atomic
-        save. Everything is validated (columns, immutability, lock) before saving, so
+        save. `expected` (column -> value) is compare-and-set: checked against the stored
+        row inside the same load; a mismatch raises StaleWrite and writes nothing.
+        Everything is validated (columns, immutability, lock) before saving, so
         a failure leaves the workbook unchanged."""
         headers = self._check_sheet(sheet)
-        for col in (key_col, *changes):
+        expected = expected or {}
+        for col in (key_col, *changes, *expected):
             if col not in headers:
                 raise ValueError(f"Unknown column {col!r} for sheet {sheet!r}")
         append_headers = {}
@@ -151,9 +159,16 @@ class ExcelRepository:
                 raise KeyError(f"No row in {sheet!r} where {key_col} = {key!r}")
             status_idx = headers.index("status") + 1 if "status" in headers else None
             stored_status = ws.cell(row=target, column=status_idx).value if status_idx else None
+            for col, want in expected.items():
+                got = ws.cell(row=target, column=headers.index(col) + 1).value
+                if (got in (None, "") and want in (None, "")) or got == _plain(want):
+                    continue
+                raise StaleWrite(
+                    f"{sheet} row changed since it was read (column {col}); reload and retry."
+                )
             self._check_update_allowed(sheet, stored_status, changes)
             for col, value in changes.items():
-                ws.cell(row=target, column=headers.index(col) + 1, value=_plain(value))
+                ws.cell(row=target, column=headers.index(col) + 1).value = _plain(value)
             for a_sheet, rows in appends.items():
                 for row in rows:
                     wb[a_sheet].append([_plain(row.get(h)) for h in append_headers[a_sheet]])

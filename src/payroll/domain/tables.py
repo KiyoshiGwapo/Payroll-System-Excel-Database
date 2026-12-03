@@ -5,7 +5,7 @@ the raw dicts read from the workbook. Error messages name the table and column
 only, never the cell value.
 """
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
 from payroll.domain.models import _blank, _date, _dec
@@ -41,11 +41,32 @@ def _dates(row: dict, table: str) -> tuple[date, date | None]:
     return start, end
 
 
+def row_is_verified(row: dict) -> bool:
+    """Verified = non-blank verified_by AND a verified_at that parses as a date and is
+    not in the future. Garbage such as "TODO" or 0 counts as unverified."""
+    if _blank(row.get("verified_by")):
+        return False
+    at = row.get("verified_at")
+    if _blank(at) or isinstance(at, bool):
+        return False
+    try:
+        if isinstance(at, datetime):
+            when = at.date()
+        elif isinstance(at, date):
+            when = at
+        else:
+            text = str(at).strip()
+            try:
+                when = date.fromisoformat(text)
+            except ValueError:
+                when = datetime.fromisoformat(text).date()
+    except (ValueError, TypeError):
+        return False
+    return when <= date.today()
+
+
 def _is_verified(rows: list[dict]) -> bool:
-    return bool(rows) and all(
-        not _blank(r.get("verified_by")) and not _blank(r.get("verified_at"))
-        for r in rows
-    )
+    return bool(rows) and all(row_is_verified(r) for r in rows)
 
 
 def _in_force(items: tuple, on: date, table: str) -> tuple:

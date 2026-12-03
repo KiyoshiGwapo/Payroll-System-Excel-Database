@@ -300,3 +300,13 @@ def test_duplicate_range_from_in_older_group_does_not_block():
     assert table.bracket(D(7500), ON).msc == D(7500)
     with pytest.raises(ValueError):
         table.bracket(D(7500), date(2024, 6, 1))  # in force there: ambiguous
+
+
+@pytest.mark.parametrize("by,at", [
+    ("  ", "2026-01-02"), ("HR", "  "), ("HR", "TODO"), ("HR", "no"), ("HR", 0),
+    ("HR", "2999-01-01"),
+])
+def test_garbage_or_future_verification_is_unverified(by, at):
+    rows = sss_rows(verified=True)
+    rows[5]["verified_by"], rows[5]["verified_at"] = by, at
+    assert load_sss(rows).verified is False
