@@ -80,3 +80,22 @@ Task 4.6: implemented 50b2705 (411 pass; no separate red run); review pending
 Task 4.6: complete (commits 8097b49..50b2705, review clean)
 Task 4.6: minor (deferred): unknown already_deducted key silently = 0 (could double deduct; validate keys); other_earnings/other_deductions silently rounded and negatives not rejected (allocate fails closed — inconsistent); boundary days for NOT_EMPLOYED untested (hired==period.end, separated==period.start); not-employed DAILY employee still gets basic/time deductions (per ruling, untested); wrong comment in test_cutoff2_partial_already_deducted
 Phase 4 complete (4.1-4.6).
+## Phase 5
+Task 5.1: implemented 2a9d6bb (417 pass)
+Ruling: manual attendance rows get status REVIEWED (HR typed it in); no Audit_Logs entry for attendance edits (RULES only requires status changes) — cost: add audit later if user wants
+Ruling: days check = regular+paid_leave+unpaid_leave+absences must not exceed calendar days of the period (ValueError) — brief silent — cost: tighten if HR wants half-days etc.
+Task 5.1: review round 0: Important x3 — (1) PeriodLocked message shows employee_id; (2) edit overwrote source/left status/import_id inconsistent; (3) edits not blocked for DRAFT/REVIEWED payroll (stale attendance)
+Ruling: edits keep source/import_id, set status REVIEWED; PeriodLocked message has no ID — provenance + privacy rule — cost none
+Ruling: (3) deferred to Phase 6 (WorkflowService must invalidate/flag payroll when its attendance changes) — brief does not require it — cost: stale numbers possible until Phase 6; MUST be handled there
+Task 5.1: fix round 1/5 dispatched (also: shared next_attendance_id helper for Task 5.2, lock test on existing row)
+Task 5.1: fix round 2/5 (f06b2d7, 9b72f74; assertion/regex/message only; controller verified diff + 420 pass, no separate re-review — assertion-only change)
+Task 5.1: complete (commits 2d4eb58..9b72f74)
+Task 5.1: minor (deferred): edit path sets REVIEWED even if row is USED_IN_PAYROLL; Phase 6 must flag stale DRAFT/REVIEWED payroll when attendance changes; TOCTOU lock check acceptable for single-user
+Task 5.2: implemented c1a443f (433 pass, red first); concerns: confirm re-check gap between validate/confirm, two saves (attendance then log); review pending
+Task 5.2: review round 0: Important x2 — I-1 attendance+log written in two saves (partial import, retry collides); I-2 confirm trusts stale report (duplicates, finalized-in-between, double confirm). minors: hash/read race, handle not closed, unknown employee_id echoed, empty import, private-name imports, days-cap untested
+Ruling: one atomic multi-sheet save; confirm rechecks fresh state and is single-use; unknown IDs masked to last 4; empty import raises; DRAFT/REVIEWED payroll not blocked at import (Phase 6) — cost: none beyond Phase 6 duty
+Task 5.2: fix round 1/5 dispatched (resumed implementer, base c1a443f)
+Task 5.2: fix round 2/5 (8a1a52d; test + closing refactor; controller verified diff + 441 pass)
+Task 5.2: complete (commits 9b72f74..8a1a52d)
+Task 5.2: minor (deferred): known-employee errors echo full employee_id (acceptable, internal code); race between _period_state and append_multi guarded only by file lock; DRAFT/REVIEWED payroll not blocked at import (Phase 6)
+Phase 5 complete (5.1-5.2).

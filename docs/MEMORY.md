@@ -62,3 +62,4 @@ None right now.
 | 2026-12-02 | AI agent | Stopped mid-Phase 4 at the user's request. 4.1, 4.2 done; 4.3 implemented, review fix pending. Handoff written to docs/HANDOFF.md; working notes saved in docs/superpowers/working-notes/. 321 tests passing. |
 | 2026-12-03 | AI agent | Task 4.4 done: statutory_for_employee (per-employee SSS/PhilHealth/Pag-IBIG flags) in statutory_calc.py. 336 tests passing. |
 | 2026-12-03 | AI agent | Phase 4 complete: 4.3 fix, 4.5 allocate (Decimal-only, rejects >2dp), 4.6 compute_payroll. 411 tests passing. Ruling: already_deducted default is Decimal("0.00"). |
+| 2026-12-03 | AI agent | Phase 5 done: AttendanceService (manual rows REVIEWED; edits keep source/import_id; PeriodLocked) and import_service (validate/confirm, single atomic multi-sheet save, confirm rechecks state and is single-use). 441 tests passing. Open duty for Phase 6: stale DRAFT/REVIEWED payroll after attendance change. |

@@ -31,11 +31,11 @@ Update this file when you start or finish a task. Follow the rules in [RULES.md]
 - [x] Payroll totals: gross, total deductions, net pay (compute_payroll)
 
 ## Phase 3 — Attendance
-- [ ] Manual attendance entry and validation
-- [ ] Import: file selection and preview
-- [ ] Import: column mapping
-- [ ] Import: validation (missing IDs, duplicates, invalid dates/values, finalized periods)
-- [ ] Import: error preview, confirm, write to the log
+- [x] Manual attendance entry and validation
+- [x] Import: file selection and preview
+- [x] Import: column mapping
+- [x] Import: validation (missing IDs, duplicates, invalid dates/values, finalized periods)
+- [x] Import: error preview, confirm, write to the log
 - [ ] Attendance review and edit before payroll
 
 ## Phase 4 — Payroll Workflow
