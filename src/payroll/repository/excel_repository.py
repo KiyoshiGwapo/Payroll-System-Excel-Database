@@ -101,6 +101,23 @@ class ExcelRepository:
         finally:
             wb.close()
 
+    def append_many(self, sheet: str, rows: list[dict]) -> None:
+        """Append all rows in one atomic save (all or nothing)."""
+        headers = self._check_sheet(sheet)
+        for row in rows:
+            for col in row:
+                if col not in headers:
+                    raise ValueError(f"Unknown column {col!r} for sheet {sheet!r}")
+        self._check_not_locked()
+        wb = load_workbook(self.path)
+        try:
+            ws = wb[sheet]
+            for row in rows:
+                ws.append([_plain(row.get(h)) for h in headers])
+            self._save_atomic(wb)
+        finally:
+            wb.close()
+
     def update(self, sheet: str, key_col: str, key: Any, changes: dict) -> None:
         headers = self._check_sheet(sheet)
         for col in (key_col, *changes):
