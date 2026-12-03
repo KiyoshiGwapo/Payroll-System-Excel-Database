@@ -1,5 +1,6 @@
 """Excel attendance import: preview, validate, confirm. Never touches payroll."""
 import hashlib
+import io
 import json
 import re
 from dataclasses import dataclass, field
@@ -11,7 +12,7 @@ from openpyxl import load_workbook
 
 from payroll.domain.period_calc import Period
 from payroll.repository.excel_repository import ExcelRepository
-from payroll.services.attendance_service import _FIELDS, _LOCKED, next_attendance_id
+from payroll.services.attendance_service import ATTENDANCE_FIELDS, LOCKED_STATUSES, next_attendance_id
 
 _HOUR_FIELDS = ("ot_hours", "nd_hours", "holiday_hours", "special_holiday_hours", "rest_day_hours")
 _DAY_FIELDS = ("regular_days", "paid_leave_days", "unpaid_leave_days", "absences")
@@ -43,6 +44,7 @@ class ImportReport:
     total_rows: int = 0
     accepted: list[dict] = field(default_factory=list)  # parsed rows ready to write
     repo: ExcelRepository | None = None
+    confirmed_import_id: str | None = None
 
 
 def _check_ext(file: Path) -> None:
@@ -50,8 +52,8 @@ def _check_ext(file: Path) -> None:
         raise ValueError("Only .xlsx files can be imported (not .xlsm or other formats).")
 
 
-def _read(file: Path):
-    wb = load_workbook(file, read_only=True, data_only=True)
+def _read(data: bytes):
+    wb = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
     try:
         yield from wb.active.iter_rows(values_only=True)
     finally:
@@ -62,11 +64,22 @@ def _blank(v) -> bool:
     return v is None or (isinstance(v, str) and not v.strip())
 
 
+def _period_state(repo: ExcelRepository, period_id: str) -> tuple[set, set, set]:
+    """Fresh (known employees, employees with attendance, employees with locked payroll)."""
+    known = {str(r["employee_id"]).strip() for r in repo.read_all("Employees")}
+    existing = {str(r["employee_id"]).strip() for r in repo.read_all("Attendance_Records")
+                if r["period_id"] == period_id}
+    locked = {str(r["employee_id"]).strip() for r in repo.read_all("Payroll_Records")
+              if r["period_id"] == period_id
+              and str(r["status"] or "").strip().upper() in LOCKED_STATUSES}
+    return known, existing, locked
+
+
 def preview(file: Path, max_rows: int = 20) -> Preview:
     _check_ext(file)
     headers: list[str] = []
     rows: list[list] = []
-    for i, values in enumerate(_read(file)):
+    for i, values in enumerate(_read(Path(file).read_bytes())):
         if i == 0:
             headers = ["" if v is None else str(v) for v in values]
         elif len(rows) < max_rows:
@@ -99,7 +112,8 @@ def _parse(value, fname: str, length: int) -> tuple[Decimal | None, str | None]:
 
 def validate(file: Path, mapping: dict[str, str], period: Period, repo: ExcelRepository) -> ImportReport:
     _check_ext(file)
-    file_hash = hashlib.sha256(Path(file).read_bytes()).hexdigest()
+    data = Path(file).read_bytes()
+    file_hash = hashlib.sha256(data).hexdigest()
     report = ImportReport(
         rows_ok=0, errors=[], file_name=Path(file).name, file_hash=file_hash,
         period_id=period.period_id, mapping=dict(mapping), repo=repo,
@@ -107,20 +121,15 @@ def validate(file: Path, mapping: dict[str, str], period: Period, repo: ExcelRep
     if "employee_id" not in mapping:
         report.errors.append(ImportError(1, "", "employee_id", "No column mapped to employee_id."))
         return report
-    known = {str(r["employee_id"]).strip() for r in repo.read_all("Employees")}
-    existing = {str(r["employee_id"]).strip() for r in repo.read_all("Attendance_Records")
-                if r["period_id"] == period.period_id}
-    locked = {str(r["employee_id"]).strip() for r in repo.read_all("Payroll_Records")
-              if r["period_id"] == period.period_id
-              and str(r["status"] or "").strip().upper() in _LOCKED}
+    known, existing, locked = _period_state(repo, period.period_id)
     length = (period.end - period.start).days + 1
 
-    rows = _read(file)
+    rows = _read(data)
     header = next(rows, None) or ()
     index = {str(h).strip(): i for i, h in enumerate(header) if h is not None}
     cols: dict[str, int] = {}
     for fname, col in mapping.items():
-        if fname != "employee_id" and fname not in _FIELDS:
+        if fname != "employee_id" and fname not in ATTENDANCE_FIELDS:
             report.errors.append(ImportError(1, "", fname, "Unknown target field in mapping."))
         elif col.strip() in index:
             cols[fname] = index[col.strip()]
@@ -138,13 +147,14 @@ def validate(file: Path, mapping: dict[str, str], period: Period, repo: ExcelRep
         emp = "" if _blank(raw) else str(raw).strip()
         before = len(report.errors)
 
-        def err(fld: str, problem: str) -> None:
-            report.errors.append(ImportError(rownum, emp, fld, problem))
+        def err(fld: str, problem: str, mask: bool = False) -> None:
+            shown = ("***" + emp[-4:]) if mask and emp else emp
+            report.errors.append(ImportError(rownum, shown, fld, problem))
 
         if not emp:
             err("employee_id", "Employee ID is missing.")
         elif emp not in known:
-            err("employee_id", "Unknown employee.")
+            err("employee_id", "Unknown employee.", mask=True)
         elif emp in seen:
             err("employee_id", "Duplicate employee in file.")
         elif emp in locked:
@@ -155,7 +165,7 @@ def validate(file: Path, mapping: dict[str, str], period: Period, repo: ExcelRep
         if emp:
             seen.add(emp)
         parsed: dict[str, Decimal] = {}
-        for fname in _FIELDS:
+        for fname in ATTENDANCE_FIELDS:
             if fname in cols:
                 v = values[cols[fname]] if cols[fname] < len(values) else None
                 num, problem = _parse(v, fname, length)
@@ -174,7 +184,19 @@ def validate(file: Path, mapping: dict[str, str], period: Period, repo: ExcelRep
 def confirm(report: ImportReport, user: str) -> str:
     if report.errors:
         raise ValueError("Import has errors; fix the file and validate again before confirming.")
+    if report.confirmed_import_id:
+        raise ValueError("This import was already confirmed.")
+    if not report.accepted:
+        raise ValueError("Import has no rows to confirm.")
     repo = report.repo
+    known, existing, locked = _period_state(repo, report.period_id)
+    for row in report.accepted:
+        e = row["employee_id"]
+        if e not in known or e in existing or e in locked:
+            raise ValueError(
+                "Workbook data changed since validation (an employee is unknown, already has "
+                "attendance, or is finalized for this period); validate the file again."
+            )
     logs = repo.read_all("Attendance_Import_Logs")
     top = 0
     for r in logs:
@@ -189,15 +211,16 @@ def confirm(report: ImportReport, user: str) -> str:
         rows.append({
             "attendance_id": f"ATT-{first + i:06d}", "employee_id": row["employee_id"],
             "period_id": report.period_id, "source": "IMPORT", "import_id": import_id,
-            **{f: str(row[f]) for f in _FIELDS}, "status": "IMPORTED",
+            **{f: str(row[f]) for f in ATTENDANCE_FIELDS}, "status": "IMPORTED",
             "created_by": user, "created_at": now, "updated_by": user, "updated_at": now,
         })
-    repo.append_many("Attendance_Records", rows)  # single atomic save
-    repo.append("Attendance_Import_Logs", {
+    log = {
         "import_id": import_id, "file_name": report.file_name, "file_hash": report.file_hash,
         "imported_by": user, "imported_at": now, "period_id": report.period_id,
         "column_mapping": json.dumps(report.mapping), "total_rows": report.total_rows,
         "accepted_rows": len(rows), "rejected_rows": 0, "error_details": "[]",
         "status": "CONFIRMED",
-    })
+    }
+    repo.append_multi({"Attendance_Records": rows, "Attendance_Import_Logs": [log]})  # one save
+    report.confirmed_import_id = import_id
     return import_id

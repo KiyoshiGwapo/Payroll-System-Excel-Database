@@ -7,13 +7,13 @@ from payroll.domain.models import Attendance
 from payroll.domain.period_calc import Period
 from payroll.repository.excel_repository import ExcelRepository
 
-_FIELDS = (
+ATTENDANCE_FIELDS = (
     "regular_days", "paid_leave_days", "unpaid_leave_days", "absences",
     "ot_hours", "nd_hours", "holiday_hours", "special_holiday_hours",
     "rest_day_hours", "late_minutes", "undertime_minutes",
 )
 _DAY_FIELDS = ("regular_days", "paid_leave_days", "unpaid_leave_days", "absences")
-_LOCKED = frozenset({"FINALIZED", "ADJUSTED"})
+LOCKED_STATUSES = frozenset({"FINALIZED", "ADJUSTED"})
 
 
 class PeriodLocked(Exception):
@@ -48,7 +48,7 @@ class AttendanceService:
         return any(
             r["employee_id"] == employee_id
             and r["period_id"] == period_id
-            and str(r["status"] or "").strip().upper() in _LOCKED
+            and str(r["status"] or "").strip().upper() in LOCKED_STATUSES
             for r in self.repo.read_all("Payroll_Records")
         )
 
@@ -64,7 +64,7 @@ class AttendanceService:
                 "use Payroll_Adjustments."
             )
         now = datetime.now().isoformat(timespec="seconds")
-        values = {f: str(getattr(att, f)) for f in _FIELDS}
+        values = {f: str(getattr(att, f)) for f in ATTENDANCE_FIELDS}
         existing = self._find(employee_id, period.period_id)
         if existing:
             self.repo.update(
@@ -89,4 +89,4 @@ class AttendanceService:
         row = self._find(employee_id, period_id)
         if row is None:
             return None
-        return Attendance(**{f: _num(row[f]) for f in _FIELDS})
+        return Attendance(**{f: _num(row[f]) for f in ATTENDANCE_FIELDS})

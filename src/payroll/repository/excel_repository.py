@@ -88,32 +88,29 @@ class ExcelRepository:
 
     # ---- writes --------------------------------------------------------
     def append(self, sheet: str, row: dict) -> None:
-        headers = self._check_sheet(sheet)
-        for col in row:
-            if col not in headers:
-                raise ValueError(f"Unknown column {col!r} for sheet {sheet!r}")
-        self._check_not_locked()
-        wb = load_workbook(self.path)
-        try:
-            ws = wb[sheet]
-            ws.append([_plain(row.get(h)) for h in headers])
-            self._save_atomic(wb)
-        finally:
-            wb.close()
+        self.append_multi({sheet: [row]})
 
     def append_many(self, sheet: str, rows: list[dict]) -> None:
         """Append all rows in one atomic save (all or nothing)."""
-        headers = self._check_sheet(sheet)
-        for row in rows:
-            for col in row:
-                if col not in headers:
-                    raise ValueError(f"Unknown column {col!r} for sheet {sheet!r}")
+        self.append_multi({sheet: rows})
+
+    def append_multi(self, batches: dict[str, list[dict]]) -> None:
+        """Append rows to several sheets in one load and one atomic save."""
+        checked = {}
+        for sheet, rows in batches.items():
+            headers = self._check_sheet(sheet)
+            for row in rows:
+                for col in row:
+                    if col not in headers:
+                        raise ValueError(f"Unknown column {col!r} for sheet {sheet!r}")
+            checked[sheet] = headers
         self._check_not_locked()
         wb = load_workbook(self.path)
         try:
-            ws = wb[sheet]
-            for row in rows:
-                ws.append([_plain(row.get(h)) for h in headers])
+            for sheet, rows in batches.items():
+                ws = wb[sheet]
+                for row in rows:
+                    ws.append([_plain(row.get(h)) for h in checked[sheet]])
             self._save_atomic(wb)
         finally:
             wb.close()

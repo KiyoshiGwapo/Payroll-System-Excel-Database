@@ -36,7 +36,7 @@ def test_unknown_employee_flagged(tmp_path, repo):
     f = _file(tmp_path, [["EMP-0001", 10, 1, 0], ["EMP-9999", 10, 1, 0]])
     rep = validate(f, MAPPING, PERIOD, repo)
     assert rep.rows_ok == 1
-    assert [(e.row, e.employee_id, e.field) for e in rep.errors] == [(3, "EMP-9999", "employee_id")]
+    assert [(e.row, e.employee_id, e.field) for e in rep.errors] == [(3, "***9999", "employee_id")]
     assert "unknown" in rep.errors[0].problem.lower()
 
 
@@ -145,3 +145,71 @@ def test_missing_mapped_column_is_error(tmp_path, repo):
     f = _file(tmp_path, [["EMP-0001", 10, 0, 0]])
     rep = validate(f, {**MAPPING, "nd_hours": "Night"}, PERIOD, repo)
     assert any(e.field == "nd_hours" for e in rep.errors)
+
+
+def test_confirm_single_save_failure_leaves_nothing(tmp_path, repo):
+    f = _file(tmp_path, [["EMP-0001", 10, 0, 0]])
+    rep = validate(f, MAPPING, PERIOD, repo)
+    rep.file_name = "x"
+    orig = repo.append_multi
+
+    def bad(batches):
+        return orig({**batches, "Attendance_Import_Logs": [{"nope": 1}]})
+
+    repo.append_multi = bad
+    with pytest.raises(ValueError):
+        confirm(rep, "hr1")
+    assert repo.read_all("Attendance_Records") == []
+    assert repo.read_all("Attendance_Import_Logs") == []
+
+
+def test_confirm_rechecks_stale_duplicate(tmp_path, repo):
+    rep = validate(_file(tmp_path, [["EMP-0001", 10, 0, 0], ["EMP-0002", 10, 0, 0]]),
+                   MAPPING, PERIOD, repo)
+    repo.append("Attendance_Records", {"attendance_id": "ATT-000001", "employee_id": "EMP-0002",
+                                       "period_id": PERIOD.period_id, "source": "MANUAL"})
+    with pytest.raises(ValueError, match="changed"):
+        confirm(rep, "hr1")
+    assert len(repo.read_all("Attendance_Records")) == 1
+    assert repo.read_all("Attendance_Import_Logs") == []
+
+
+def test_confirm_rechecks_finalized_in_between(tmp_path, repo):
+    rep = validate(_file(tmp_path, [["EMP-0001", 10, 0, 0]]), MAPPING, PERIOD, repo)
+    repo.append("Payroll_Records", {"payroll_id": "P1", "employee_id": "EMP-0001",
+                                    "period_id": PERIOD.period_id, "status": "FINALIZED",
+                                    "net_pay": 98765})
+    with pytest.raises(ValueError) as exc:
+        confirm(rep, "hr1")
+    assert "98765" not in str(exc.value) and "EMP-0001" not in str(exc.value)
+    assert repo.read_all("Attendance_Records") == []
+
+
+def test_double_confirm_refused(tmp_path, repo):
+    rep = validate(_file(tmp_path, [["EMP-0001", 10, 0, 0]]), MAPPING, PERIOD, repo)
+    iid = confirm(rep, "hr1")
+    assert rep.confirmed_import_id == iid
+    with pytest.raises(ValueError, match="already"):
+        confirm(rep, "hr1")
+    assert len(repo.read_all("Attendance_Records")) == 1
+
+
+def test_confirm_zero_rows_refused(tmp_path, repo):
+    rep = validate(_file(tmp_path, [[None, None, None, None]]), MAPPING, PERIOD, repo)
+    assert rep.errors == [] and rep.rows_ok == 0
+    with pytest.raises(ValueError):
+        confirm(rep, "hr1")
+    assert repo.read_all("Attendance_Import_Logs") == []
+
+
+def test_unknown_employee_text_masked(tmp_path, repo):
+    rep = validate(_file(tmp_path, [["123-45-6789012", 10, 0, 0]]), MAPPING, PERIOD, repo)
+    assert rep.errors[0].employee_id == "***9012"
+    assert "123-45" not in rep.errors[0].employee_id
+
+
+def test_days_exceeding_period_length_flagged(tmp_path, repo):
+    rep = validate(_file(tmp_path, [["EMP-0001", 16, 0, 0], ["EMP-0002", 15, 0, 0]]),
+                   MAPPING, PERIOD, repo)
+    assert [(e.row, e.field) for e in rep.errors] == [(2, "regular_days")]
+    assert rep.rows_ok == 1
