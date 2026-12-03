@@ -183,26 +183,32 @@ class PayrollService:
         })
         return payroll_id
 
-    def _audit_edit(self, row: dict, user: str, details: str) -> None:
+    def _audit_edit_row(self, row: dict, user: str, details: str) -> dict:
         n = 1 + len(self.repo.read_all("Audit_Logs"))
-        self.repo.append("Audit_Logs", {
+        return {
             "audit_id": f"AUD-{n:06d}", "timestamp": _now(), "user_id": user,
             "action": "EDIT", "entity": "PAYROLL", "entity_id": row["payroll_id"],
             "employee_id": row["employee_id"], "previous_status": "DRAFT",
             "new_status": "DRAFT", "details": details,
-        })
+        }
 
     def _recalc_row(self, row: dict, other_earnings: Decimal, other_deductions: Decimal,
                     user: str, what: str) -> PayrollResult:
         period = period_from_id(row["period_id"])
         _, result = self._compute(row["employee_id"], period, other_earnings,
                                   other_deductions, row["payroll_id"])
-        self.repo.update("Payroll_Records", "payroll_id", row["payroll_id"],
-                         {**self._values(result), "calc_version": CALC_VERSION})
-        self._audit_edit(row, user, f"{what}; warnings=" + (",".join(result.warnings) or "none"))
+        details = f"{what}; warnings=" + (",".join(result.warnings) or "none")
+        self.repo.update_and_append(
+            "Payroll_Records", "payroll_id", row["payroll_id"],
+            {**self._values(result), "calc_version": CALC_VERSION},
+            {"Audit_Logs": [self._audit_edit_row(row, user, details)]},
+        )
         return result
 
     def recalculate(self, payroll_id: str, user: str) -> PayrollResult:
+        """Recalculate one DRAFT row. Statutory amounts depend on the month's other rows,
+        so after a change that affects the monthly due, recalculate every DRAFT cutoff
+        of that month."""
         row = self._payroll_row(payroll_id)
         self._require_draft(row)
         return self._recalc_row(row, _num(row["other_earnings"]),

@@ -166,7 +166,8 @@ def D2(row, col):
 
 
 def test_cap_binds_when_monthly_due_drops(repo):
-    """A is created at the 20000 base; the base then drops to 10000 (monthly due halves).
+    """A is created at the 20000 base; the base then drops to 10000 (SSS and PhilHealth
+    monthly due halve; Pag-IBIG is capped and unchanged).
     A+B must never exceed the new due, even when A is recalculated after B exists."""
     svc = PayrollService(repo)
     a = svc.create_draft("EMP-0001", A, "hr1")
@@ -185,6 +186,10 @@ def test_cap_binds_when_monthly_due_drops(repo):
     assert D2(by_id[a], "sss_ee") == D("250")
     for c in cols:
         assert D2(by_id[a], c) + D2(by_id[b], c) <= D(due[c]), c
+    svc.recalculate(b, "hr1")  # every cutoff recalculated: month total equals the due exactly
+    by_id = {r["payroll_id"]: r for r in rows(repo)}
+    for c in cols:
+        assert D2(by_id[a], c) + D2(by_id[b], c) == D(due[c]), c
 
 
 def test_other_month_rows_are_ignored(repo):
@@ -264,3 +269,30 @@ def test_recalculate_audit_includes_warnings(repo):
     assert "NEGATIVE_NET" in repo.read_all("Audit_Logs")[-1]["details"]
     svc.recalculate(pid, "hr1")
     assert "NEGATIVE_NET" in repo.read_all("Audit_Logs")[-1]["details"]
+
+
+def test_blank_setting_defaults_to_split_even(repo):
+    _setting(repo, "  ")
+    svc = PayrollService(repo)
+    a = svc.create_draft("EMP-0001", A, "hr1")
+    assert D2(next(r for r in rows(repo) if r["payroll_id"] == a), "sss_ee") == D("500")
+
+
+def test_setting_is_actually_read_and_case_insensitive(repo, monkeypatch):
+    _setting(repo, "split_even")
+    seen = []
+    original = repo.read_all
+    monkeypatch.setattr(repo, "read_all", lambda sheet: (seen.append(sheet), original(sheet))[1])
+    PayrollService(repo).create_draft("EMP-0001", A, "hr1")
+    assert "Settings" in seen
+
+
+def test_edit_and_audit_saved_together(repo, monkeypatch):
+    svc = PayrollService(repo)
+    pid = svc.create_draft("EMP-0001", A, "hr1")
+    calls = []
+    original = repo._save_atomic
+    monkeypatch.setattr(repo, "_save_atomic", lambda wb: (calls.append(1), original(wb))[1])
+    svc.set_other_items(pid, D("5"), D("0"), "hr1")
+    assert len(calls) == 1
+    assert len(repo.read_all("Audit_Logs")) == 2

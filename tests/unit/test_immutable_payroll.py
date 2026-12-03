@@ -129,3 +129,58 @@ def test_enum_status_adjusted_accepted(repo):
     _add(repo, "P1", "FINALIZED")
     repo.update("Payroll_Records", "payroll_id", "P1", {"status": Status.ADJUSTED})
     assert _row(repo, "P1")["status"] == "ADJUSTED"
+
+
+def _count_saves(repo, monkeypatch):
+    calls = []
+    original = repo._save_atomic
+    monkeypatch.setattr(repo, "_save_atomic", lambda wb: (calls.append(1), original(wb))[1])
+    return calls
+
+
+def test_update_and_append_is_one_save(repo, monkeypatch):
+    _add(repo, "P1", "DRAFT")
+    calls = _count_saves(repo, monkeypatch)
+    repo.update_and_append(
+        "Payroll_Records", "payroll_id", "P1", {"gross_salary": 5},
+        {"Audit_Logs": [{"audit_id": "A1", "action": "EDIT"}]},
+    )
+    assert len(calls) == 1
+    assert _row(repo, "P1")["gross_salary"] == 5
+    assert repo.read_all("Audit_Logs")[0]["audit_id"] == "A1"
+
+
+def test_update_and_append_failure_changes_nothing(repo, monkeypatch):
+    _add(repo, "P1", "DRAFT")
+    # unknown key, bad audit column, and failing save all leave both sheets unchanged
+    with pytest.raises(KeyError):
+        repo.update_and_append("Payroll_Records", "payroll_id", "NOPE", {"gross_salary": 5},
+                               {"Audit_Logs": [{"audit_id": "A1"}]})
+    with pytest.raises(ValueError):
+        repo.update_and_append("Payroll_Records", "payroll_id", "P1", {"gross_salary": 5},
+                               {"Audit_Logs": [{"bogus": "x"}]})
+
+    def boom(wb):
+        raise OSError("disk")
+    monkeypatch.setattr(repo, "_save_atomic", boom)
+    with pytest.raises(OSError):
+        repo.update_and_append("Payroll_Records", "payroll_id", "P1", {"gross_salary": 5},
+                               {"Audit_Logs": [{"audit_id": "A1"}]})
+    monkeypatch.undo()
+    assert _row(repo, "P1")["gross_salary"] == 1000
+    assert repo.read_all("Audit_Logs") == []
+
+
+def test_update_and_append_respects_immutability_and_lock(repo):
+    _add(repo, "P1", "FINALIZED")
+    with pytest.raises(ImmutableRecord):
+        repo.update_and_append("Payroll_Records", "payroll_id", "P1", {"gross_salary": 5},
+                               {"Audit_Logs": [{"audit_id": "A1"}]})
+    assert _row(repo, "P1")["gross_salary"] == 1000 and repo.read_all("Audit_Logs") == []
+    repo.update_and_append("Payroll_Records", "payroll_id", "P1", {"status": "ADJUSTED"},
+                           {"Audit_Logs": [{"audit_id": "A2"}]})
+    assert _row(repo, "P1")["status"] == "ADJUSTED"
+    repo._lock_path().write_text("x")
+    with pytest.raises(Exception, match="open in Excel"):
+        repo.update_and_append("Payroll_Records", "payroll_id", "P1", {"status": "ADJUSTED"},
+                               {"Audit_Logs": [{"audit_id": "A3"}]})

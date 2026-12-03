@@ -116,10 +116,25 @@ class ExcelRepository:
             wb.close()
 
     def update(self, sheet: str, key_col: str, key: Any, changes: dict) -> None:
+        self.update_and_append(sheet, key_col, key, changes, {})
+
+    def update_and_append(self, sheet: str, key_col: str, key: Any, changes: dict,
+                          appends: dict[str, list[dict]]) -> None:
+        """Update one row and append rows to other sheets in ONE load and ONE atomic
+        save. Everything is validated (columns, immutability, lock) before saving, so
+        a failure leaves the workbook unchanged."""
         headers = self._check_sheet(sheet)
         for col in (key_col, *changes):
             if col not in headers:
                 raise ValueError(f"Unknown column {col!r} for sheet {sheet!r}")
+        append_headers = {}
+        for a_sheet, rows in appends.items():
+            a_headers = self._check_sheet(a_sheet)
+            for row in rows:
+                for col in row:
+                    if col not in a_headers:
+                        raise ValueError(f"Unknown column {col!r} for sheet {a_sheet!r}")
+            append_headers[a_sheet] = a_headers
         if sheet in APPEND_ONLY_SHEETS:  # reject before even opening the file
             self._check_update_allowed(sheet, None, changes)
         self._check_not_locked()
@@ -139,6 +154,9 @@ class ExcelRepository:
             self._check_update_allowed(sheet, stored_status, changes)
             for col, value in changes.items():
                 ws.cell(row=target, column=headers.index(col) + 1, value=_plain(value))
+            for a_sheet, rows in appends.items():
+                for row in rows:
+                    wb[a_sheet].append([_plain(row.get(h)) for h in append_headers[a_sheet]])
             self._save_atomic(wb)
         finally:
             wb.close()
