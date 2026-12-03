@@ -176,6 +176,61 @@ class ExcelRepository:
         finally:
             wb.close()
 
+    def delete_row_and_append(self, sheet: str, key_col: str, key: Any,
+                              appends: dict[str, list[dict]],
+                              expected: dict | None = None) -> None:
+        """Physically delete one DRAFT Payroll_Records row and append rows (the audit
+        entry) in ONE load and ONE atomic save. Only a row whose stored status is DRAFT
+        may be deleted; every other sheet (including the append-only Payroll_Adjustments
+        and Audit_Logs) is refused. `expected` is compare-and-set as in update_and_append.
+        Everything is validated before saving, so a failure leaves the workbook unchanged."""
+        headers = self._check_sheet(sheet)
+        expected = expected or {}
+        if sheet != "Payroll_Records":
+            raise ImmutableRecord(f"Rows of {sheet} cannot be deleted.")
+        for col in (key_col, *expected):
+            if col not in headers:
+                raise ValueError(f"Unknown column {col!r} for sheet {sheet!r}")
+        append_headers = {}
+        for a_sheet, rows in appends.items():
+            a_headers = self._check_sheet(a_sheet)
+            for row in rows:
+                for col in row:
+                    if col not in a_headers:
+                        raise ValueError(f"Unknown column {col!r} for sheet {a_sheet!r}")
+            append_headers[a_sheet] = a_headers
+        self._check_not_locked()
+        wb = load_workbook(self.path)
+        try:
+            ws = wb[sheet]
+            key_idx = headers.index(key_col) + 1
+            target = None
+            for r in range(2, ws.max_row + 1):
+                if ws.cell(row=r, column=key_idx).value == key:
+                    target = r
+                    break
+            if target is None:
+                raise KeyError(f"No row in {sheet!r} where {key_col} = {key!r}")
+            stored_status = ws.cell(row=target, column=headers.index("status") + 1).value
+            for col, want in expected.items():
+                got = ws.cell(row=target, column=headers.index(col) + 1).value
+                if (got in (None, "") and want in (None, "")) or got == _plain(want):
+                    continue
+                raise StaleWrite(
+                    f"{sheet} row changed since it was read (column {col}); reload and retry."
+                )
+            if str(stored_status or "").strip().upper() != "DRAFT":
+                raise ImmutableRecord(
+                    f"Payroll is {stored_status}; only DRAFT payroll can be deleted."
+                )
+            ws.delete_rows(target)
+            for a_sheet, rows in appends.items():
+                for row in rows:
+                    wb[a_sheet].append([_plain(row.get(h)) for h in append_headers[a_sheet]])
+            self._save_atomic(wb)
+        finally:
+            wb.close()
+
     # ---- backup --------------------------------------------------------
     def backup(self) -> Path:
         self.backup_dir.mkdir(parents=True, exist_ok=True)

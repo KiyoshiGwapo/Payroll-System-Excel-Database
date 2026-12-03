@@ -115,9 +115,9 @@ class PayrollService:
                           exclude_payroll_id: str | None) -> dict[str, Decimal]:
         """Statutory amounts the employee's OTHER payroll rows took in the same
         calendar month. Rows of any status count (a DRAFT or REVIEWED row is already
-        committed to a cutoff); the row being calculated is excluded. Rows are never
-        deleted, so there is no deleted state to skip. Consequence: an abandoned DRAFT or
-        REVIEWED row still counts (there is no void flag; removing drafts is Task 6.4)."""
+        committed to a cutoff); the row being calculated is excluded. Only DRAFT
+        rows can be deleted (delete_draft), so a deleted row simply disappears; an abandoned
+        REVIEWED row still counts until returned to draft and deleted."""
         month = period_id[:7]
         total = {k: Decimal("0.00") for k in STATUTORY_FIELDS}
         for row in self.repo.read_all("Payroll_Records"):
@@ -214,6 +214,25 @@ class PayrollService:
             {"Audit_Logs": [self._audit_edit_row(row, user, details)]},
         )
         return result
+
+    def delete_draft(self, payroll_id: str, user: str) -> None:
+        """Physically remove a DRAFT row (it was never finalized) with an audit row, in
+        ONE atomic save. REVIEWED, FINALIZED and ADJUSTED rows raise ImmutableRecord."""
+        if not isinstance(user, str) or not user.strip():
+            raise ValueError("A user is required.")
+        row = self._payroll_row(payroll_id)
+        self._require_draft(row)
+        n = 1 + len(self.repo.read_all("Audit_Logs"))
+        audit = {
+            "audit_id": f"AUD-{n:06d}", "timestamp": _now(), "user_id": user,
+            "action": "DELETE_DRAFT", "entity": "PAYROLL", "entity_id": payroll_id,
+            "employee_id": row["employee_id"], "previous_status": "DRAFT",
+            "new_status": "DELETED", "details": "delete_draft",
+        }
+        self.repo.delete_row_and_append(
+            "Payroll_Records", "payroll_id", payroll_id, {"Audit_Logs": [audit]},
+            expected={"status": "DRAFT"},
+        )
 
     def recalculate(self, payroll_id: str, user: str) -> PayrollResult:
         """Recalculate one DRAFT row. Statutory amounts depend on the month's other rows,

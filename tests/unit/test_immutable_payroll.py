@@ -105,7 +105,8 @@ def test_missing_key_still_key_error(repo):
 
 def test_finalized_delete_not_possible(repo):
     public = [n for n in dir(repo) if not n.startswith("_")]
-    assert not [n for n in public if n.startswith(("delete", "remove"))]
+    # the only deletion path is the DRAFT-only, audited delete_row_and_append
+    assert [n for n in public if n.startswith(("delete", "remove"))] == ["delete_row_and_append"]
 
 
 @pytest.mark.parametrize("stored", ["finalized", "Finalized", "FINALIZED ", " adjusted"])

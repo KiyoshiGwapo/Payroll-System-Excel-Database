@@ -30,6 +30,7 @@ Long-term memory for the project. AI agents and developers read this file at the
 | 2026-12-02 | D7: imported source files are archived in `data/imports/`. |
 | 2026-12-02 | D8: users are identified by Windows username (no password login). |
 | 2026-12-02 | D9: withholding tax uses the semi-monthly table for semi-monthly cutoffs, configurable. |
+| 2026-12-03 | Only DRAFT payroll rows may be physically deleted (`delete_draft`, audited as DELETE_DRAFT, one atomic save, enforced in the repository). Everything else is never deleted. |
 | 2026-12-02 | Employees get per-employee options: sss_enabled, philhealth_enabled, pagibig_enabled, tax_enabled, and optional pagibig_custom_ee. |
 | 2026-12-02 | Pay formulas (Phase 3): daily-paid basic = daily_rate x (regular_days + paid_leave_days); monthly basic = full allocated pay (HALF or DAYS_BASED by calendar days), prorated by calendar days only for hire/separation; absences and unpaid leave are deductions (monthly employees only), not subtracted from basic. |
 | 2026-12-02 | OT = hourly x hours x ot multiplier; night differential multiplier is the extra fraction (0.10 = +10%); holiday and rest-day hours are hours worked on those days and are paid entirely by their multiplier, so those days must not also be counted in regular_days. |

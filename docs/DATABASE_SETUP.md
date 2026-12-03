@@ -13,7 +13,7 @@ Location: `data/HR_PAYROLL_DATABASE.xlsx` (see [PROJECT_STRUCTURE.md](PROJECT_ST
 | Timestamps | `YYYY-MM-DD HH:MM:SS` local time (Asia/Manila) |
 | Money | Numeric, 2 decimals. Computed in code with Decimal. |
 | Booleans | `TRUE` / `FALSE` |
-| Deletion | Rows are never physically deleted from Payroll_Records, Payroll_Adjustments, or Audit_Logs. Use `is_active` / `is_void` flags only where allowed. |
+| Deletion | Rows are never physically deleted from Payroll_Records, Payroll_Adjustments, or Audit_Logs, with ONE exception: a Payroll_Records row whose status is DRAFT (never finalized) may be removed by `PayrollService.delete_draft`, and the removal plus an Audit_Logs row (action `DELETE_DRAFT`) is one atomic save. REVIEWED, FINALIZED and ADJUSTED rows, and every row of Payroll_Adjustments and Audit_Logs, can never be deleted (the repository refuses). Use `is_active` / `is_void` flags only where allowed. |
 | Formulas | None in data sheets. The app writes values. |
 
 ## 2. Worksheets
