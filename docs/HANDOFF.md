@@ -5,7 +5,7 @@ Last updated: 2026-12-03. Read this file first, then `docs/RULES.md`, then `docs
 ## 1. Where the project stands
 
 - **Plan:** `docs/superpowers/plans/2026-12-02-hr-payroll-system.md` (10 phases, 0–9; Task 3.5 was added during execution). Requirements source of truth: `The plan.txt`.
-- **Git:** single branch `main` (the old `phase-0-1` branch was merged and deleted on 2026-12-02). Remote `origin` = `https://github.com/KiyoshiGwapo/Payroll-System-Excel-Database.git`; `main` is pushed and up to date. Work directly on `main` unless the user asks for a branch; later pushes need the user's go-ahead.
+- **Git:** single branch `main` (the old `phase-0-1` branch was merged and deleted on 2026-12-02). Remote `origin` = `https://github.com/KiyoshiGwapo/Payroll-System-Excel-Database.git`; `main` has local commits since the last push (nothing pushed since Phase 4 work began; ask the user before pushing). Work directly on `main` unless the user asks for a branch; later pushes need the user's go-ahead.
 - **Tests:** 565 passing (full suite takes about 2 minutes). Run: `.venv\Scripts\python -m pytest -q` (project-local venv; recreate with `python -m venv .venv` then `pip install -r requirements.txt` if missing).
 - **Last commit:** `75e10e5` (Task 6.4 fix round; Phase 6 complete). Git history was squashed to one base commit `3fef546`, so older hashes in the ledger no longer exist.
 
