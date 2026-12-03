@@ -56,12 +56,11 @@ def test_approver_finalizes_and_adjusts_and_reads_audit(repo):
     assert boss.audit_log()
 
 
-def test_admin_cannot_touch_payroll_but_manages_settings(repo):
+def test_admin_has_full_access(repo):
     root = open_session(repo, "root")
-    with pytest.raises(PermissionDenied):
-        root.create_payroll("EMP-0001", A)
-    with pytest.raises(PermissionDenied):
-        root.finalize("x")
+    for action in ("edit_draft", "review", "finalize", "adjust", "return_to_draft",
+                   "manage_settings", "manage_users", "view_audit"):
+        assert root.can(action)
     assert root.audit_log() is not None
     assert root.config_rows("Salary_Rules")
 

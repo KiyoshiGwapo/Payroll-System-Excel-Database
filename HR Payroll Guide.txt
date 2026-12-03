@@ -1,0 +1,255 @@
+=====================================================================
+  HR PAYROLL SYSTEM - COMPLETE GUIDE
+=====================================================================
+
+This guide explains how to start the system, who can do what, and how
+to run a payroll from start to finish. It is plain text so anyone can
+open it in Notepad.
+
+
+---------------------------------------------------------------------
+1. WHAT THE SYSTEM DOES
+---------------------------------------------------------------------
+
+- Keeps employee, attendance and payroll data in one Excel workbook.
+- Calculates salary, overtime, night differential, holiday pay, SSS,
+  PhilHealth, Pag-IBIG and withholding tax from tables stored in the
+  workbook (nothing is hard-coded).
+- Moves each payroll through a controlled flow:
+      Draft -> Reviewed -> Finalized (-> Adjusted)
+- Makes payslips (PDF) and reports.
+- Records every important action in an Audit Trail.
+
+
+---------------------------------------------------------------------
+2. STARTING THE SYSTEM
+---------------------------------------------------------------------
+
+TRY IT SAFELY FIRST (fake data)
+  Double-click  "Run Demo.bat"
+  It creates a demo workbook with fake people and opens the app.
+  Demo users you can sign in with:
+      staff   (HR_STAFF)
+      boss    (HR_APPROVER)
+      admin   (ADMIN)
+  Only the demo shows a username box. Type one of the names above.
+
+REAL PAYROLL
+  Double-click  "Run Payroll.bat"
+  - The first time, it creates the real database
+    (data\HR_PAYROLL_DATABASE.xlsx) and loads the starter tables.
+  - Your Windows username signs you in automatically. An
+    administrator must have added that exact username first.
+
+If you see ".venv not found", the program has not been installed on
+this computer. Ask IT to run:
+      python -m venv .venv
+      .venv\Scripts\pip install -r requirements.txt
+
+
+---------------------------------------------------------------------
+3. WHO CAN DO WHAT (ROLES)
+---------------------------------------------------------------------
+
+HR_STAFF
+  - Search employees, enter and import attendance
+  - Create and edit draft payroll
+  - Mark a payroll as Reviewed
+  - Create reports and payslips
+
+HR_APPROVER
+  - Everything HR_STAFF can do, plus:
+  - Return a payroll to Draft
+  - Finalize payroll
+  - Add Adjustments to finalized payroll
+  - View the Audit Trail
+
+ADMIN  (full access)
+  - Everything HR_APPROVER can do, plus:
+  - Settings (salary rules, statutory tables, system settings)
+  - Add and manage users
+
+Important: whoever prepared a payroll should not be the one who
+finalizes it, even if their role allows it. Keep two sets of eyes on
+every payroll.
+
+
+---------------------------------------------------------------------
+4. THE SCREENS
+---------------------------------------------------------------------
+
+The top bar (light aqua) has these buttons. What you see depends on
+your role.
+
+  Payroll Records   List of all payrolls. Filter by status, period
+                    or employee. Open one to review it.
+  New Payroll       Start a payroll for an employee and period.
+  Reports           Payroll, statutory and other reports.
+  Audit Trail       Who did what and when. (Approver and Admin.)
+  Settings          Rules, tables, users. (Admin.)
+  Sign out          Leave the system.
+
+Your name and role are shown at the right of the bar.
+
+STATUS BADGES (color + icon + word, so they are easy to read)
+  Draft       gray     can still be edited
+  Reviewed    teal     checked, waiting for approval
+  Finalized   green    locked, cannot be edited
+  Adjusted    amber    finalized, then corrected by an adjustment
+
+
+---------------------------------------------------------------------
+5. FIRST-TIME SETUP (ADMIN, DO THIS ONCE)
+---------------------------------------------------------------------
+
+1. Run "Run Payroll.bat" so the database is created.
+2. Sign in as an ADMIN and open Settings.
+3. Check every row of the SSS, PhilHealth, Pag-IBIG and Tax tables
+   and the Salary Rules against the official circulars and company
+   policy.
+   THE STARTER FIGURES ARE UNVERIFIED. THEY ARE NOT OFFICIAL.
+4. Correct anything that is wrong in the workbook (close Excel first
+   if the app complains), then tick "verified" on each checked row.
+5. Add users in Settings > Users. Use each person's exact Windows
+   username. Choose a role: HR_STAFF, HR_APPROVER or ADMIN.
+6. Payroll CANNOT be finalized while a required table is unverified.
+
+
+---------------------------------------------------------------------
+6. RUNNING A PAYROLL - STEP BY STEP
+---------------------------------------------------------------------
+
+STEP 1  Sign in
+        Automatic with your Windows username.
+
+STEP 2  New Payroll
+        Search the employee. Choose the year, month and the period
+        (for example 1st half, 2nd half or whole month). If a payroll
+        already exists for that employee and period, a warning
+        appears.
+
+STEP 3  Attendance
+        Type the attendance. Blank means 0. Fields:
+          Regular days worked, Paid leave days, Unpaid leave days,
+          Absences, Overtime hours, Night differential hours,
+          Regular holiday hours, Special holiday hours,
+          Rest day hours, Late minutes, Undertime minutes.
+        Click "Save attendance". Or click "Import from Excel".
+
+STEP 4  Import wizard (optional)
+        Choose the file, check the preview, match the columns, then
+        click "Check file". "Confirm import" stays off while there
+        are errors. Importing never calculates payroll by itself.
+
+STEP 5  Create payroll draft
+        Opens the draft with the full breakdown (earnings,
+        deductions, net pay). You can add other earnings or
+        deductions, then click "Save and recalculate".
+
+STEP 6  Mark as Reviewed
+        Nothing is locked yet. An approver can still return it to
+        Draft.
+
+STEP 7  Finalize
+        Approver or Admin. You are asked to confirm. After this the
+        payroll can never be edited. A backup is made first.
+
+STEP 8  Payslip
+        Click "Payslip (PDF)". It is saved in the exports folder and
+        opened. Until the payroll is Finalized the payslip shows
+        NOT FINAL.
+
+
+---------------------------------------------------------------------
+7. CORRECTIONS AFTER FINALIZING
+---------------------------------------------------------------------
+
+Finalized payroll is NEVER edited. To fix a mistake:
+
+1. Open the finalized payroll.
+2. Click "Add Adjustment" (Approver or Admin).
+3. Choose the field, enter the amount (+ or -), pick a reason
+   (required) and add a description.
+4. The screen shows before/after and the net pay impact. Confirm.
+
+Reports count each adjustment once. Do not adjust both net pay and
+one of its parts - the screen warns you if you do.
+
+Draft payroll can be deleted (this is recorded in the audit trail).
+Nothing else is ever deleted.
+
+
+---------------------------------------------------------------------
+8. REPORTS
+---------------------------------------------------------------------
+
+Open "Reports", pick the report and the period, and view or export
+it. The statutory report ends with a TOTAL row.
+
+
+---------------------------------------------------------------------
+9. THE AUDIT TRAIL
+---------------------------------------------------------------------
+
+Every important action (create, review, finalize, adjust, setting
+changes, imports) is recorded with the user, date and time. The
+audit trail can only be added to, never changed. Approvers and
+Admins can view it.
+
+
+---------------------------------------------------------------------
+10. GOOD TO KNOW
+---------------------------------------------------------------------
+
+- Only ONE copy of the app can be open at a time. If you see
+  "Another copy is open" and no one has it open, delete the file
+  ".writer.lock" next to the workbook.
+- If Excel has the workbook open, the app asks you to close it.
+  Nothing is lost.
+- Backups are saved in the "backups" folder before every
+  finalization and import.
+- Payslips and exports go in the "exports" folder.
+- Never send the workbook, backups or exports to online tools. They
+  contain private employee data.
+- Do not edit the workbook by hand while the app is running.
+
+
+---------------------------------------------------------------------
+11. TROUBLESHOOTING
+---------------------------------------------------------------------
+
+"This user has no valid role" / cannot sign in
+  An Admin must add your exact Windows username in Settings > Users.
+
+"The payroll file could not be saved"
+  Close the workbook in Excel and try again.
+
+Cannot finalize
+  A required table is not verified, or you are not an Approver or
+  Admin. Ask an Admin to check Settings.
+
+Payslip says NOT FINAL
+  The payroll is not Finalized yet.
+
+Something went wrong and nothing was changed
+  Try again. If it repeats, write down what you clicked and ask for
+  help.
+
+
+---------------------------------------------------------------------
+12. KNOWN LIMITS (PLEASE READ)
+---------------------------------------------------------------------
+
+- All starter statutory and tax figures are UNVERIFIED reference
+  values. HR must check them against official sources before use.
+- Pag-IBIG's low-income 1% tier is not modeled.
+- There is no "non-taxable earnings" concept; all other earnings are
+  treated as taxable.
+- Contributions are not prorated for part-month employees.
+- Before going live, do a PARALLEL RUN: recompute one past real
+  payroll period and compare each employee's net pay with what was
+  actually paid.
+
+=====================================================================
+  END OF GUIDE
+=====================================================================

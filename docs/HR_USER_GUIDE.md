@@ -47,7 +47,7 @@ Finalized payroll is never edited. An HR_APPROVER opens it and chooses **Add Adj
 
 - **HR_STAFF:** enter and import attendance, create/edit drafts, mark Reviewed.
 - **HR_APPROVER:** all of the above, plus Return to Draft, Finalize, Add Adjustment, Audit Trail.
-- **ADMIN:** Settings, users, Audit Trail (no payroll actions).
+- **ADMIN:** full access: everything HR_APPROVER can do, plus Settings and users.
 
 ## Good to know
 

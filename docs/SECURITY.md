@@ -15,7 +15,7 @@ Payroll data is highly sensitive. It includes salaries, TIN, SSS, PhilHealth, an
 |---|---|
 | HR_STAFF | Create and edit DRAFT payroll, enter and import attendance, mark payroll as Reviewed |
 | HR_APPROVER | Everything HR_STAFF can do, plus return to Draft, Finalize, Add Adjustment, view the audit trail |
-| ADMIN | Manage users, settings, salary rules, and statutory tables |
+| ADMIN | Full access: everything HR_APPROVER can do, plus manage users, settings, salary rules, and statutory tables |
 
 - Enforce role checks in the service layer, not only by hiding buttons.
 - Recommended: whoever finalizes payroll should not be the person who prepared it (segregation of duties). This is configurable.

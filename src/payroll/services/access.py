@@ -24,7 +24,9 @@ _STAFF = frozenset({"view", "edit_draft", "enter_attendance", "review"})
 PERMISSIONS: dict[str, frozenset[str]] = {
     "HR_STAFF": _STAFF,
     "HR_APPROVER": _STAFF | {"return_to_draft", "finalize", "adjust", "view_audit"},
-    "ADMIN": frozenset({"view", "manage_settings", "manage_users", "view_audit"}),
+    # ADMIN has full access (user decision 2026-12-03): everything HR_APPROVER can do, plus settings and users.
+    "ADMIN": _STAFF | {"return_to_draft", "finalize", "adjust", "view_audit",
+                       "manage_settings", "manage_users"},
 }
 
 

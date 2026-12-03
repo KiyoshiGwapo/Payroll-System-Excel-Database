@@ -15,6 +15,8 @@ from payroll.ui.review_view import ReviewView
 from payroll.ui.select_view import SelectView
 from payroll.ui.settings_view import SettingsView
 from payroll.ui.common import friendly_error
+from payroll.ui.theme import (FONT_TITLE, DANGER, PRIMARY_DARK, apply_theme,
+                              nav_style, nav_text)
 
 
 class App(tk.Tk):
@@ -29,8 +31,9 @@ class App(tk.Tk):
         self.geometry("980x640")
         self.repo = repo
         self.services = None
-        self.nav = ttk.Frame(self)
-        self.nav.pack(fill="x", padx=8, pady=6)
+        apply_theme(self)
+        self.nav = ttk.Frame(self, style="Nav.TFrame")
+        self.nav.pack(fill="x")
         self.content = ttk.Frame(self)
         self.content.pack(fill="both", expand=True, padx=8, pady=4)
         self.current: ttk.Frame | None = None
@@ -43,7 +46,7 @@ class App(tk.Tk):
     def _sign_in_screen(self) -> None:
         self._swap(None)
         f = ttk.Frame(self.content)
-        ttk.Label(f, text="HR Payroll - sign in", font=("Segoe UI", 14, "bold")).grid(row=0, column=0, columnspan=2, pady=8)
+        ttk.Label(f, text="HR Payroll - sign in", font=FONT_TITLE, foreground=PRIMARY_DARK).grid(row=0, column=0, columnspan=2, pady=8)
         ttk.Label(f, text="Username").grid(row=1, column=0, padx=4)
         self.username = tk.StringVar()
         entry = ttk.Entry(f, textvariable=self.username, width=22)
@@ -52,7 +55,7 @@ class App(tk.Tk):
         entry.grid(row=1, column=1)
         entry.bind("<Return>", lambda _e: self._login())
         ttk.Button(f, text="Sign in", command=self._login).grid(row=2, column=1, sticky="w", pady=8)
-        self.login_msg = ttk.Label(f, text="", foreground="#B91C1C", wraplength=420)
+        self.login_msg = ttk.Label(f, text="", foreground=DANGER, wraplength=420)
         self.login_msg.grid(row=3, column=0, columnspan=2)
         f.pack(pady=60)
         entry.focus_set()
@@ -74,16 +77,16 @@ class App(tk.Tk):
         for w in self.nav.winfo_children():
             w.destroy()
         s = self.services
-        ttk.Label(self.nav, text=f"{s.user} ({s.role})").pack(side="right")
-        ttk.Button(self.nav, text="Payroll Records", command=self.show_records).pack(side="left", padx=2)
+        ttk.Label(self.nav, text=f"👤  {s.user} ({s.role})", style="Nav.TLabel", padding=(8, 0)).pack(side="right")
+        ttk.Button(self.nav, text=nav_text("Payroll Records"), style=nav_style("Payroll Records"), command=self.show_records).pack(side="left", padx=2)
         if s.can("edit_draft"):
-            ttk.Button(self.nav, text="New Payroll", command=self.show_select).pack(side="left", padx=2)
-        ttk.Button(self.nav, text="Reports", command=self.show_reports).pack(side="left", padx=2)
+            ttk.Button(self.nav, text=nav_text("New Payroll"), style=nav_style("New Payroll"), command=self.show_select).pack(side="left", padx=2)
+        ttk.Button(self.nav, text=nav_text("Reports"), style=nav_style("Reports"), command=self.show_reports).pack(side="left", padx=2)
         if s.can("view_audit"):
-            ttk.Button(self.nav, text="Audit Trail", command=self.show_audit).pack(side="left", padx=2)
+            ttk.Button(self.nav, text=nav_text("Audit Trail"), style=nav_style("Audit Trail"), command=self.show_audit).pack(side="left", padx=2)
         if s.can("manage_settings"):
-            ttk.Button(self.nav, text="Settings", command=self.show_settings).pack(side="left", padx=2)
-        ttk.Button(self.nav, text="Sign out", command=self._sign_out).pack(side="right", padx=8)
+            ttk.Button(self.nav, text=nav_text("Settings"), style=nav_style("Settings"), command=self.show_settings).pack(side="left", padx=2)
+        ttk.Button(self.nav, text=nav_text("Sign out"), style=nav_style("Sign out"), command=self._sign_out).pack(side="right", padx=2)
 
     def _sign_out(self) -> None:
         if self.fixed_user and not self.demo:

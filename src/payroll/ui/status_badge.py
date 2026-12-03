@@ -13,7 +13,7 @@ class BadgeStyle:
 
 _STYLES = {
     Status.DRAFT: BadgeStyle("#6B7280", "\u270E", "Draft"),
-    Status.REVIEWED: BadgeStyle("#2563EB", "\u2714", "Reviewed"),
+    Status.REVIEWED: BadgeStyle("#0891B2", "\u2714", "Reviewed"),
     Status.FINALIZED: BadgeStyle("#16A34A", "\U0001F512", "Finalized"),
     Status.ADJUSTED: BadgeStyle("#D97706", "\u00B1", "Adjusted"),
 }

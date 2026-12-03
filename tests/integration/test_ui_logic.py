@@ -46,7 +46,7 @@ def test_actions_narrowed_by_role():
     assert "finalize" not in actions_for_status("REVIEWED", "HR_STAFF")
     assert "finalize" in actions_for_status("REVIEWED", "HR_APPROVER")
     assert "add_adjustment" not in actions_for_status("FINALIZED", "HR_STAFF")
-    assert "finalize" not in actions_for_status("REVIEWED", "ADMIN")
+    assert "finalize" in actions_for_status("REVIEWED", "ADMIN")
 
 
 def test_finalize_text_matches_design():
