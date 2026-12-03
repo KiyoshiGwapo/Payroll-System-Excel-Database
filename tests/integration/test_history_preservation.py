@@ -122,15 +122,44 @@ def test_delete_draft_removes_row_and_audits_atomically(repo):
         "DELETE_DRAFT", "PAYROLL", pid, "EMP-0001")
     assert (a["previous_status"], a["new_status"], a["user_id"]) == ("DRAFT", "DELETED", "hr")
     assert a["timestamp"]
-    assert "net_pay" not in str(a["details"] or "")
+    assert a["details"] == "delete_draft"
 
 
-def test_deleted_draft_no_longer_counts_toward_already_deducted(repo):
+STAT = ("sss_ee", "sss_er", "philhealth_ee", "philhealth_er", "pagibig_ee", "pagibig_er")
+
+
+def test_deleted_draft_no_longer_counts_toward_already_deducted(repo, tmp_path):
     svc = PayrollService(repo)
-    pid = svc.create_draft("EMP-0001", A, "prep")
-    svc.delete_draft(pid, "hr")
-    again = svc.create_draft("EMP-0001", A, "prep")
-    assert prow(repo, again)["status"] == "DRAFT"
+    a = svc.create_draft("EMP-0001", A, "prep")  # SPLIT_EVEN: each cutoff takes half
+    b = svc.create_draft("EMP-0001", B, "prep")
+    repo.append("Settings", {"key": "statutory_allocation_rule", "value": "FIRST_CUTOFF"})
+    svc.recalculate(a, "prep")  # A wants the whole month but B already holds half
+    with_b = {c: prow(repo, a)[c] for c in STAT}
+    # reference: A under FIRST_CUTOFF in a workbook where B never existed
+    (tmp_path / "ref").mkdir()
+    ref = build(tmp_path / "ref")
+    ref.append("Settings", {"key": "statutory_allocation_rule", "value": "FIRST_CUTOFF"})
+    ra = PayrollService(ref).create_draft("EMP-0001", A, "prep")
+    alone = {c: prow(ref, ra)[c] for c in STAT}
+    assert with_b != alone  # B's row really shrinks A (test discriminates)
+    svc.delete_draft(b, "hr")
+    svc.recalculate(a, "prep")
+    assert {c: prow(repo, a)[c] for c in STAT} == alone  # a counted deleted row would fail
+
+
+def test_payroll_id_never_reused_after_delete(repo):
+    svc = PayrollService(repo)
+    a1 = svc.create_draft("EMP-0001", A, "prep")
+    repo.append("Employees", {**__import__("test_workflow_service").emp_row("EMP-0002")})
+    AttendanceService(repo).save_manual("EMP-0002", A, Attendance(regular_days=D("11")), "hr1")
+    a2 = svc.create_draft("EMP-0002", A, "prep")
+    svc.delete_draft(a2, "hr")
+    a3 = svc.create_draft("EMP-0002", A, "prep")
+    assert len({a1, a2, a3}) == 3
+    logs = [r for r in repo.read_all("Audit_Logs") if r["entity_id"] == a2]
+    assert [r["action"] for r in logs] == ["STATUS_CHANGE", "DELETE_DRAFT"]
+    assert not [r for r in repo.read_all("Audit_Logs") if r["entity_id"] == a3
+                and r["action"] == "DELETE_DRAFT"]
 
 
 @pytest.mark.parametrize("stage", ["REVIEWED", "FINALIZED", "ADJUSTED"])
@@ -210,4 +239,22 @@ def test_repo_refuses_delete_on_other_sheets_and_unknown_column(repo):
         repo.delete_row_and_append("Employees", "employee_id", "EMP-0001", {})
     with pytest.raises(ValueError):
         repo.delete_row_and_append("Payroll_Records", "nope", "x", {})
+    assert digest(repo) == before
+
+
+def test_repo_stored_lowercase_draft_deletable_and_missing_key(repo):
+    repo.append("Payroll_Records", {"payroll_id": "P1", "employee_id": "E", "status": " draft"})
+    repo.append("Payroll_Records", {"payroll_id": "P2", "employee_id": "E2", "status": "DRAFT"})
+    with pytest.raises(KeyError):
+        repo.delete_row_and_append("Payroll_Records", "payroll_id", "NOPE", {})
+    repo.delete_row_and_append("Payroll_Records", "employee_id", "E2", {})  # other key_col
+    repo.delete_row_and_append("Payroll_Records", "payroll_id", "P1", {})  # normalized status
+    assert repo.read_all("Payroll_Records") == []
+
+
+def test_repo_sheet_name_case_trick_refused(repo):
+    before = digest(repo)
+    for name in ("payroll_records", "PAYROLL_RECORDS", "audit_logs", "Payroll_Records "):
+        with pytest.raises(ValueError):
+            repo.delete_row_and_append(name, "payroll_id", "x", {})
     assert digest(repo) == before

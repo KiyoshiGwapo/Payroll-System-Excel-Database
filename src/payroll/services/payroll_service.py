@@ -108,7 +108,7 @@ class PayrollService:
     def _require_draft(row: dict) -> None:
         if str(row["status"] or "").strip().upper() != "DRAFT":
             raise NotDraft(
-                f"Payroll is {row['status']}; only DRAFT payroll can be recalculated or edited."
+                f"Payroll is {row['status']}; only DRAFT payroll can be recalculated, edited or deleted."
             )
 
     def _already_deducted(self, employee_id: str, period_id: str,
@@ -169,11 +169,17 @@ class PayrollService:
         emp, result = self._compute(employee_id, period, Decimal(0), Decimal(0), None)
         att_row = next(r for r in self.repo.read_all("Attendance_Records")
                        if r["employee_id"] == employee_id and r["period_id"] == period.period_id)
-        seq = 1 + sum(1 for r in existing if r["period_id"] == period.period_id)
-        payroll_id = f"PAY-{period.period_id}-{seq:04d}"
-        while any(r["payroll_id"] == payroll_id for r in existing):
-            seq += 1
-            payroll_id = f"PAY-{period.period_id}-{seq:04d}"
+        # ids are never reused: take the max suffix over live rows AND deleted drafts
+        prefix = f"PAY-{period.period_id}-"
+        used = [str(r["payroll_id"] or "") for r in existing]
+        used += [str(a["entity_id"] or "") for a in self.repo.read_all("Audit_Logs")
+                 if a["action"] == "DELETE_DRAFT"]
+        top = 0
+        for u in used:
+            m = re.fullmatch(re.escape(prefix) + r"([0-9]+)", u)
+            if m:
+                top = max(top, int(m[1]))
+        payroll_id = f"{prefix}{top + 1:04d}"
         now = _now()
         audit_no = 1 + len(self.repo.read_all("Audit_Logs"))
         self.repo.append_multi({
