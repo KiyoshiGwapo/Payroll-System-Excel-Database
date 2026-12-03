@@ -3,7 +3,7 @@
 Start the app: `.venv\Scripts\python -m payroll.main` (or `--db "Temporary Files\demo_payroll.xlsx"` to practise on the demo).
 Try it safely first: `python -m scripts.seed_demo` creates a fake-data demo with users `staff`, `boss` and `admin`.
 
-> Screenshots are not included yet. Add them after the first real run with HR.
+> Screenshots below come from the demo workbook (fake people, demo tables). Your screens will show your own data.
 
 ## Before the first real payroll (administrator, once)
 
@@ -25,6 +25,20 @@ Try it safely first: `python -m scripts.seed_demo` creates a fake-data demo with
 | 7 | Finalize | HR_APPROVER only, and not the person who prepared it. After this nothing can be edited. |
 | 8 | Payslip | **Payslip (PDF)** saves to `exports/` and opens it. It reads NOT FINAL until the payroll is Finalized. |
 
+## Screens (demo data)
+
+| | |
+|---|---|
+| Sign in | ![Sign in](screenshots/01_sign_in.png) |
+| Select employee and period | ![Select](screenshots/02_select_employee.png) |
+| Attendance | ![Attendance](screenshots/03_attendance.png) |
+| Draft review (staff) | ![Draft](screenshots/04_draft_review.png) |
+| Records list (approver) | ![Records](screenshots/05_records_list.png) |
+| Reviewed, ready to finalize | ![Reviewed](screenshots/06_reviewed_finalize.png) |
+| Adjustments | ![Adjustments](screenshots/07_adjustments.png) |
+| Audit trail | ![Audit](screenshots/08_audit_trail.png) |
+| Settings, verified checkbox | ![Settings](screenshots/09_settings.png) |
+
 ## Corrections after finalizing
 
 Finalized payroll is never edited. An HR_APPROVER opens it and chooses **Add Adjustment**: field, amount (+ or -), a reason (required) and a description. The screen previews before/after and the net pay impact. Reports count each adjustment once. Do not adjust both net pay and one of its parts; the screen warns you.
@@ -45,4 +59,4 @@ Finalized payroll is never edited. An HR_APPROVER opens it and chooses **Add Adj
 ## Known limits (tell HR)
 
 - Pag-IBIG low-income 1% tier is not modeled. No non-taxable earnings concept. Statutory contributions are not prorated for part-month employees.
-- Parallel run is still to do: recompute one past real period with HR and compare each employee's net pay before going live.
+- Screenshots were taken on the demo. Parallel run is still to do: recompute one past real period with HR and compare each employee's net pay before going live.
