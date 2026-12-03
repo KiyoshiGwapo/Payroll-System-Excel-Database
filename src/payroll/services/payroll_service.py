@@ -1,0 +1,189 @@
+"""Payroll creation and calculation (DRAFT only). Never finalizes payroll.
+
+Statutory contributions use compute_payroll's default SPLIT_EVEN allocation (the
+salary rule's HALF/DAYS_BASED setting governs basic pay only).
+
+Rates, rules and employee data come from the workbook; amounts are computed by
+payroll.domain.payroll_calc.compute_payroll. Error text never carries amounts.
+"""
+import re
+from datetime import datetime
+from decimal import Decimal
+
+from payroll.domain.models import Attendance, PayrollResult, employee_from_row, salary_rule_from_row
+from payroll.domain.money import money
+from payroll.domain.payroll_calc import STATUTORY_FIELDS, compute_payroll
+from payroll.domain.period_calc import Period, monthly_period, semi_monthly_periods
+from payroll.domain.tables import Tables, load_pagibig, load_philhealth, load_sss, load_tax
+from payroll.repository.excel_repository import ExcelRepository, ImmutableRecord
+from payroll.services.attendance_service import AttendanceService
+
+CALC_VERSION = "1"
+_RESULT_COLUMNS = (
+    "basic_salary", "ot_pay", "nd_pay", "holiday_pay", "rest_day_pay", "other_earnings",
+    "total_earnings", "gross_salary", "late_deduction", "undertime_deduction",
+    "absence_deduction", "sss_ee", "philhealth_ee", "pagibig_ee", "withholding_tax",
+    "other_deductions", "total_deductions", "net_pay", "sss_er", "sss_ec",
+    "philhealth_er", "pagibig_er",
+)
+
+
+class DuplicatePayroll(Exception):
+    """A payroll row already exists for this employee and period."""
+
+
+class MissingAttendance(Exception):
+    """No attendance record exists for this employee and period."""
+
+
+class NotDraft(ImmutableRecord):
+    """Payroll is no longer DRAFT, so it cannot be recalculated or edited."""
+
+
+def _num(value) -> Decimal:
+    return Decimal(str(value)) if value not in (None, "") else Decimal("0.00")
+
+
+def _now() -> str:
+    return datetime.now().isoformat(timespec="seconds")
+
+
+def period_from_id(period_id: str) -> Period:
+    """Rebuild a Period from ids like 2026-12-A / 2026-12-B / 2026-12-M."""
+    m = re.fullmatch(r"([0-9]{4})-([0-9]{2})-([ABM])", str(period_id))
+    if not m:
+        raise ValueError("Unrecognized period id.")
+    year, month, kind = int(m[1]), int(m[2]), m[3]
+    if kind == "M":
+        return monthly_period(year, month)
+    first, second = semi_monthly_periods(year, month)
+    return first if kind == "A" else second
+
+
+class PayrollService:
+    def __init__(self, repo: ExcelRepository) -> None:
+        self.repo = repo
+
+    # ---- loading -------------------------------------------------------
+    def _tables(self) -> Tables:
+        r = self.repo.read_all
+        return Tables(load_sss(r("SSS_Table")), load_philhealth(r("PhilHealth_Table")),
+                      load_pagibig(r("PagIBIG_Table")), load_tax(r("Tax_Table")))
+
+    def _employee(self, employee_id: str):
+        for row in self.repo.read_all("Employees"):
+            if row["employee_id"] == employee_id:
+                return employee_from_row(row)
+        raise KeyError("Employee not found.")
+
+    def _rule(self, rule_id: str):
+        for row in self.repo.read_all("Salary_Rules"):
+            if row["rule_id"] == rule_id:
+                return salary_rule_from_row(row)
+        raise KeyError("Salary rule not found.")
+
+    def _payroll_row(self, payroll_id: str) -> dict:
+        for row in self.repo.read_all("Payroll_Records"):
+            if row["payroll_id"] == payroll_id:
+                return row
+        raise KeyError("Payroll record not found.")
+
+    @staticmethod
+    def _require_draft(row: dict) -> None:
+        if str(row["status"] or "").strip().upper() != "DRAFT":
+            raise NotDraft(
+                f"Payroll is {row['status']}; only DRAFT payroll can be recalculated or edited."
+            )
+
+    def _already_deducted(self, employee_id: str, period_id: str,
+                          exclude_payroll_id: str | None) -> dict[str, Decimal]:
+        """Statutory amounts the employee's OTHER payroll rows took in the same
+        calendar month. Rows of any status count (a DRAFT or REVIEWED row is already
+        committed to a cutoff); the row being calculated is excluded. Rows are never
+        deleted, so there is no deleted state to skip."""
+        month = period_id[:7]
+        total = {k: Decimal("0.00") for k in STATUTORY_FIELDS}
+        for row in self.repo.read_all("Payroll_Records"):
+            if (row["employee_id"] == employee_id
+                    and str(row["period_id"] or "")[:7] == month
+                    and row["payroll_id"] != exclude_payroll_id):
+                for k in STATUTORY_FIELDS:
+                    total[k] += _num(row[k])
+        return total
+
+    def _compute(self, employee_id: str, period: Period, other_earnings: Decimal,
+                 other_deductions: Decimal, exclude_payroll_id: str | None):
+        emp = self._employee(employee_id)
+        if emp.schedule != period.schedule:
+            raise ValueError("Employee pay schedule does not match the payroll period.")
+        rule = self._rule(emp.salary_rule_id)
+        att = AttendanceService(self.repo).get(employee_id, period.period_id)
+        if att is None:
+            raise MissingAttendance(
+                "No attendance record for this employee and period; enter or import it first."
+            )
+        result = compute_payroll(
+            emp, rule, period, att, other_earnings, other_deductions, self._tables(),
+            self._already_deducted(employee_id, period.period_id, exclude_payroll_id),
+        )
+        return emp, result
+
+    @staticmethod
+    def _values(result: PayrollResult) -> dict:
+        return {c: getattr(result, c) for c in _RESULT_COLUMNS}
+
+    # ---- public API ----------------------------------------------------
+    def create_draft(self, employee_id: str, period: Period, user: str) -> str:
+        existing = self.repo.read_all("Payroll_Records")
+        if any(r["employee_id"] == employee_id and r["period_id"] == period.period_id
+               for r in existing):
+            raise DuplicatePayroll("Payroll already exists for this employee and period.")
+        emp, result = self._compute(employee_id, period, Decimal(0), Decimal(0), None)
+        att_row = next(r for r in self.repo.read_all("Attendance_Records")
+                       if r["employee_id"] == employee_id and r["period_id"] == period.period_id)
+        seq = 1 + sum(1 for r in existing if r["period_id"] == period.period_id)
+        payroll_id = f"PAY-{period.period_id}-{seq:04d}"
+        while any(r["payroll_id"] == payroll_id for r in existing):
+            seq += 1
+            payroll_id = f"PAY-{period.period_id}-{seq:04d}"
+        now = _now()
+        audit_no = 1 + len(self.repo.read_all("Audit_Logs"))
+        self.repo.append_multi({
+            "Payroll_Records": [{
+                "payroll_id": payroll_id, "employee_id": employee_id,
+                "period_id": period.period_id, "schedule": period.schedule,
+                "salary_type": emp.salary_type, "status": "DRAFT",
+                "attendance_id": att_row["attendance_id"], **self._values(result),
+                "created_by": user, "created_at": now, "calc_version": CALC_VERSION,
+            }],
+            "Audit_Logs": [{
+                "audit_id": f"AUD-{audit_no:06d}", "timestamp": now, "user_id": user,
+                "action": "STATUS_CHANGE", "entity": "PAYROLL", "entity_id": payroll_id,
+                "employee_id": employee_id, "previous_status": None, "new_status": "DRAFT",
+                "details": "create_draft; warnings=" + (",".join(result.warnings) or "none"),
+            }],
+        })
+        return payroll_id
+
+    def _recalc_row(self, row: dict, other_earnings: Decimal, other_deductions: Decimal,
+                    user: str) -> PayrollResult:
+        period = period_from_id(row["period_id"])
+        _, result = self._compute(row["employee_id"], period, other_earnings,
+                                  other_deductions, row["payroll_id"])
+        self.repo.update("Payroll_Records", "payroll_id", row["payroll_id"],
+                         {**self._values(result), "calc_version": CALC_VERSION})
+        return result
+
+    def recalculate(self, payroll_id: str, user: str) -> PayrollResult:
+        row = self._payroll_row(payroll_id)
+        self._require_draft(row)
+        return self._recalc_row(row, _num(row["other_earnings"]),
+                                _num(row["other_deductions"]), user)
+
+    def set_other_items(self, payroll_id: str, other_earnings: Decimal,
+                        other_deductions: Decimal, user: str) -> PayrollResult:
+        row = self._payroll_row(payroll_id)
+        self._require_draft(row)
+        if other_earnings < 0 or other_deductions < 0:
+            raise ValueError("Other earnings and deductions must not be negative.")
+        return self._recalc_row(row, money(other_earnings), money(other_deductions), user)

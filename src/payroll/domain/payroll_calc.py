@@ -15,6 +15,8 @@ from payroll.domain.tables import Tables
 from payroll.domain.tax_calc import withholding_tax
 
 _ZERO = Decimal("0.00")
+STATUTORY_FIELDS = ("sss_ee", "sss_er", "sss_ec", "philhealth_ee", "philhealth_er",
+                    "pagibig_ee", "pagibig_er")
 
 
 def _employed_in_period(emp: Employee, period: Period) -> bool:
@@ -31,6 +33,9 @@ def compute_payroll(emp: Employee, rule: SalaryRule, period: Period, att: Attend
                     allocation_rule: str = "SPLIT_EVEN") -> PayrollResult:
     """already_deducted maps PayrollResult field names (sss_ee, sss_er, ...) to what
     OTHER payroll records already took this month; missing keys mean 0.00."""
+    unknown = sorted(set(already_deducted) - set(STATUTORY_FIELDS))
+    if unknown:
+        raise ValueError(f"already_deducted has unknown key(s): {', '.join(map(str, unknown))}")
     other_earnings = money(other_earnings)
     other_deductions = money(other_deductions)
     warnings: list[str] = []
@@ -46,8 +51,7 @@ def compute_payroll(emp: Employee, rule: SalaryRule, period: Period, att: Attend
     td = time_deductions(emp, rule, att)
     late, under, absence = td["late_deduction"], td["undertime_deduction"], td["absence_deduction"]
 
-    stat = {k: _ZERO for k in ("sss_ee", "sss_er", "sss_ec", "philhealth_ee",
-                               "philhealth_er", "pagibig_ee", "pagibig_er")}
+    stat = {k: _ZERO for k in STATUTORY_FIELDS}
     if _employed_in_period(emp, period):
         due = statutory_for_employee(emp, contribution_base(emp, rule), tables, period.end)
         parts = {

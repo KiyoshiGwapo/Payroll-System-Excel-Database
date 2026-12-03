@@ -4,6 +4,8 @@ Rule R1: 26 working days, 8 h/day, HALF allocation, per-minute late/undertime,
 DAILY_RATE absence, OT 1.25, ND 0.10, rest day 1.30, regular holiday 2.00, special 1.30.
 """
 from dataclasses import replace
+
+import pytest
 from datetime import date
 
 from support.statutory_rows import pagibig_rows, philhealth_rows, sss_rows, tax_rows
@@ -132,3 +134,13 @@ def test_not_employed_in_period():
     r2 = compute_payroll(gone, RULE, JUNE_M, Attendance(), D("0"), D("0"), TABLES, Z)
     assert "NOT_EMPLOYED_IN_PERIOD" in r2.warnings
     assert str(r2.sss_ee) == "0.00"
+
+
+def test_unknown_already_deducted_key_rejected():
+    emp = Employee("E1", "DAILY", "SEMI_MONTHLY", D("1000"), None, "R1")
+    att = Attendance(regular_days=D("10"))
+    with pytest.raises(ValueError) as exc:
+        compute_payroll(emp, RULE, JUNE_B, att, D(0), D(0), TABLES, {"sss_eee": D("5")})
+    assert "5" not in str(exc.value).replace("sss_eee", "")
+    with pytest.raises(ValueError):
+        compute_payroll(emp, RULE, JUNE_B, att, D(0), D(0), TABLES, {"net_pay": D("1")})
