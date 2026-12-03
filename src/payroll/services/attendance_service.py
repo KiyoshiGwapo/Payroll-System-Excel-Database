@@ -28,7 +28,7 @@ def next_attendance_id(repo: ExcelRepository) -> str:
     """Next ATT-000001 style id: highest numeric suffix in use plus one."""
     top = 0
     for row in repo.read_all("Attendance_Records"):
-        m = re.fullmatch(r"ATT-(\d+)", str(row["attendance_id"] or "").strip())
+        m = re.fullmatch(r"ATT-([0-9]+)", str(row["attendance_id"] or "").strip())
         if m:
             top = max(top, int(m.group(1)))
     return f"ATT-{top + 1:06d}"
