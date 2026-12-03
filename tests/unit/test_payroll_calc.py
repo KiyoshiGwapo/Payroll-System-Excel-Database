@@ -4,9 +4,9 @@ Rule R1: 26 working days, 8 h/day, HALF allocation, per-minute late/undertime,
 DAILY_RATE absence, OT 1.25, ND 0.10, rest day 1.30, regular holiday 2.00, special 1.30.
 """
 from dataclasses import replace
+from datetime import date
 
 import pytest
-from datetime import date
 
 from support.statutory_rows import pagibig_rows, philhealth_rows, sss_rows, tax_rows
 

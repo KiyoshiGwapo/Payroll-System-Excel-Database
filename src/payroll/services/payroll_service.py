@@ -1,7 +1,8 @@
 """Payroll creation and calculation (DRAFT only). Never finalizes payroll.
 
-Statutory contributions use compute_payroll's default SPLIT_EVEN allocation (the
-salary rule's HALF/DAYS_BASED setting governs basic pay only).
+Statutory contributions are split across cutoffs by the Settings key
+statutory_allocation_rule (default SPLIT_EVEN); the salary rule's HALF/DAYS_BASED
+setting governs basic pay only.
 
 Rates, rules and employee data come from the workbook; amounts are computed by
 payroll.domain.payroll_calc.compute_payroll. Error text never carries amounts.
@@ -19,6 +20,8 @@ from payroll.repository.excel_repository import ExcelRepository, ImmutableRecord
 from payroll.services.attendance_service import AttendanceService
 
 CALC_VERSION = "1"
+ALLOCATION_RULES = ("SPLIT_EVEN", "FIRST_CUTOFF", "SECOND_CUTOFF")
+ALLOCATION_SETTING = "statutory_allocation_rule"
 _RESULT_COLUMNS = (
     "basic_salary", "ot_pay", "nd_pay", "holiday_pay", "rest_day_pay", "other_earnings",
     "total_earnings", "gross_salary", "late_deduction", "undertime_deduction",
@@ -70,6 +73,19 @@ class PayrollService:
         return Tables(load_sss(r("SSS_Table")), load_philhealth(r("PhilHealth_Table")),
                       load_pagibig(r("PagIBIG_Table")), load_tax(r("Tax_Table")))
 
+    def _allocation_rule(self) -> str:
+        for row in self.repo.read_all("Settings"):
+            if row["key"] == ALLOCATION_SETTING:
+                value = str(row["value"] or "").strip().upper()
+                if value == "":
+                    return "SPLIT_EVEN"
+                if value not in ALLOCATION_RULES:
+                    raise ValueError(
+                        f"Setting {ALLOCATION_SETTING} must be one of {ALLOCATION_RULES}."
+                    )
+                return value
+        return "SPLIT_EVEN"
+
     def _employee(self, employee_id: str):
         for row in self.repo.read_all("Employees"):
             if row["employee_id"] == employee_id:
@@ -100,7 +116,8 @@ class PayrollService:
         """Statutory amounts the employee's OTHER payroll rows took in the same
         calendar month. Rows of any status count (a DRAFT or REVIEWED row is already
         committed to a cutoff); the row being calculated is excluded. Rows are never
-        deleted, so there is no deleted state to skip."""
+        deleted, so there is no deleted state to skip. Consequence: an abandoned DRAFT or
+        REVIEWED row still counts (there is no void flag; removing drafts is Task 6.4)."""
         month = period_id[:7]
         total = {k: Decimal("0.00") for k in STATUTORY_FIELDS}
         for row in self.repo.read_all("Payroll_Records"):
@@ -125,6 +142,7 @@ class PayrollService:
         result = compute_payroll(
             emp, rule, period, att, other_earnings, other_deductions, self._tables(),
             self._already_deducted(employee_id, period.period_id, exclude_payroll_id),
+            allocation_rule=self._allocation_rule(),
         )
         return emp, result
 
@@ -165,25 +183,38 @@ class PayrollService:
         })
         return payroll_id
 
+    def _audit_edit(self, row: dict, user: str, details: str) -> None:
+        n = 1 + len(self.repo.read_all("Audit_Logs"))
+        self.repo.append("Audit_Logs", {
+            "audit_id": f"AUD-{n:06d}", "timestamp": _now(), "user_id": user,
+            "action": "EDIT", "entity": "PAYROLL", "entity_id": row["payroll_id"],
+            "employee_id": row["employee_id"], "previous_status": "DRAFT",
+            "new_status": "DRAFT", "details": details,
+        })
+
     def _recalc_row(self, row: dict, other_earnings: Decimal, other_deductions: Decimal,
-                    user: str) -> PayrollResult:
+                    user: str, what: str) -> PayrollResult:
         period = period_from_id(row["period_id"])
         _, result = self._compute(row["employee_id"], period, other_earnings,
                                   other_deductions, row["payroll_id"])
         self.repo.update("Payroll_Records", "payroll_id", row["payroll_id"],
                          {**self._values(result), "calc_version": CALC_VERSION})
+        self._audit_edit(row, user, f"{what}; warnings=" + (",".join(result.warnings) or "none"))
         return result
 
     def recalculate(self, payroll_id: str, user: str) -> PayrollResult:
         row = self._payroll_row(payroll_id)
         self._require_draft(row)
         return self._recalc_row(row, _num(row["other_earnings"]),
-                                _num(row["other_deductions"]), user)
+                                _num(row["other_deductions"]), user, "recalculate")
 
     def set_other_items(self, payroll_id: str, other_earnings: Decimal,
                         other_deductions: Decimal, user: str) -> PayrollResult:
         row = self._payroll_row(payroll_id)
         self._require_draft(row)
-        if other_earnings < 0 or other_deductions < 0:
-            raise ValueError("Other earnings and deductions must not be negative.")
-        return self._recalc_row(row, money(other_earnings), money(other_deductions), user)
+        for name, v in (("other_earnings", other_earnings),
+                        ("other_deductions", other_deductions)):
+            if not isinstance(v, Decimal) or not v.is_finite() or v < 0:
+                raise ValueError(f"{name} must be a finite, non-negative Decimal.")
+        return self._recalc_row(row, money(other_earnings), money(other_deductions), user,
+                                "set_other_items: other_earnings, other_deductions")
