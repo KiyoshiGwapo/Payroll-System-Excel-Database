@@ -22,7 +22,7 @@ Last updated: 2026-12-03. Read this file first, then `docs/RULES.md`, then `docs
 
 1. **Phase 5 onward** (attendance, workflow and adjustments, reports and payslip, UI, go-live) per the plan file. Phase 4 is finished; `compute_payroll` is in `src/payroll/domain/payroll_calc.py`.
 2. Before Phase 6 wires `compute_payroll`, triage the deferred minors for it (ledger-snapshot.md, Task 4.6): an unknown `already_deducted` key silently counts as 0 and could double-deduct, so validate keys; `other_earnings`/`other_deductions` are silently rounded and negatives not rejected.
-4. When all tasks are done: one whole-branch review (see section 5), then `superpowers:finishing-a-development-branch`.
+3. When all tasks are done: one whole-branch review (see section 5), then `superpowers:finishing-a-development-branch`.
 
 ## 3. How the work has been done (keep doing it this way)
 
