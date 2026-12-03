@@ -27,6 +27,7 @@ def test_save_and_get(repo):
     assert svc.get("EMP-0002", PERIOD.period_id) is None
     row = repo.read_all("Attendance_Records")[0]
     assert row["source"] == "MANUAL" and row["created_by"] == "hr1"
+    assert row["status"] == "REVIEWED"
 
 
 def test_edit_existing_replaces_not_duplicates(repo):

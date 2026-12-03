@@ -60,7 +60,7 @@ class AttendanceService:
             )
         if self._is_locked(employee_id, period.period_id):
             raise PeriodLocked(
-                "Payroll for this employee and period is already finalized; "
+                "Payroll for this employee and period is already finalized or adjusted; "
                 "use Payroll_Adjustments."
             )
         now = datetime.now().isoformat(timespec="seconds")
