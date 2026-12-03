@@ -135,3 +135,16 @@ Task 6.4: fix round 1/5 (75e10e5; controller mutation: _already_deducted zeros f
 Task 6.4: complete (commits 07981e1..75e10e5)
 Task 6.4: minor (deferred): audit_id len+1 racy under concurrent writers; repo KeyError message includes the full key (existing update pattern); openpyxl delete_rows behavior on the real workbook template unverified
 Phase 6 complete (6.1-6.4).
+## Phase 7
+Ruling: report net impact per payroll — if net_pay itself has adjustments, impact = sum of net_pay adjustments only; else sum of net_pay_impact over COMPONENT-field adjustments only; adjustments to total_earnings/gross_salary/total_deductions are listed but never counted in net impact; a payroll with both net_pay and component adjustments gets warning ADJUSTMENT_OVERLAP — avoids double counting (RULES 2.2) — cost: HR may need to adjust the component, not the subtotal, for it to count
+Task 7.1: implemented 5cb0c23 (583 pass, red = collection error). concerns: private AdjustmentService._effective/_num used; TOTAL sentinel row
+Task 7.1: complete (commits 5e0bef3..5cb0c23, review clean: no Critical/Important)
+Task 7.1: minor (deferred): 'TOTAL' sentinel employee_id row in statutory_report (Phase 8 UI must slice or treat specially; consider a StatutoryReport(lines,totals) dataclass); private AdjustmentService._effective and payroll_service._num used cross-module (make public / move to money.py); month query mixing -M with -A/-B rows silent; no test for lowercase/padded stored status; _net_impact trusts stored net_pay_impact
+Task 7.2: implemented 5342910 (592 pass). PayslipService(repo).render_payslip; net_adjustment_impact public helper in report_service; currency shown as PHP (Helvetica); company from Settings.company_name
+Task 7.2: review round 0: spec PASS, no Critical; Important x2 — I-1 watermark fails open (status in DRAFT/REVIEWED); I-2 mask/metadata/watermark tests weak (last-4 check near-vacuous, only Title checked). minors: mask_id keeps hyphens, long text overflow, no repeated header on page 2, no multi-page test, no deduction-sign test
+Ruling: watermark unless status in FINALIZED/ADJUSTED (fail closed); mask keeps last 4 alphanumerics; exact masked-string and whole-metadata scans in tests
+Task 7.2: fix round 1/5 dispatched (resumed implementer, base 5342910)
+Task 7.2: fix round 1/5 (162fea2; controller mutation: weakening the final-status set fails 5 tests; 600 pass)
+Task 7.2: complete (commits 5cb0c23..162fea2)
+Task 7.2: minor (deferred): multi-page watermark path tested only single page (only ADJUSTED spans pages); PHP currency text (no peso glyph, no TTF dep); continuation header shows employee id not masked gov IDs (fine)
+Phase 7 complete (7.1-7.2).

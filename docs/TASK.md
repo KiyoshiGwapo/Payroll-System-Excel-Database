@@ -50,15 +50,15 @@ Update this file when you start or finish a task. Follow the rules in [RULES.md]
 - [ ] Employee and period selection
 - [ ] Attendance screens (manual + import wizard)
 - [ ] Earnings and deductions review
-- [ ] Payslip preview, print, PDF export
+- [x] Payslip preview, print, PDF export
 - [ ] Adjustment screen and history
 - [ ] Audit trail viewer
 - [ ] Settings screens with verification flags
 
 ## Phase 6 — Reports and Go-Live
-- [ ] Payroll summary report (original + adjustments, no double counting)
-- [ ] Employee payroll history
-- [ ] Statutory contribution report (EE / ER)
+- [x] Payroll summary report (original + adjustments, no double counting)
+- [x] Employee payroll history
+- [x] Statutory contribution report (EE / ER)
 - [ ] Enter and verify the statutory tables
 - [ ] Parallel run against a known-correct past payroll
 - [ ] Write the one-page HR user guide

@@ -6,8 +6,8 @@ Last updated: 2026-12-03. Read this file first, then `docs/RULES.md`, then `docs
 
 - **Plan:** `docs/superpowers/plans/2026-12-02-hr-payroll-system.md` (10 phases, 0–9; Task 3.5 was added during execution). Requirements source of truth: `The plan.txt`.
 - **Git:** single branch `main` (the old `phase-0-1` branch was merged and deleted on 2026-12-02). Remote `origin` = `https://github.com/KiyoshiGwapo/Payroll-System-Excel-Database.git`; `main` has local commits since the last push (nothing pushed since Phase 4 work began; ask the user before pushing). Work directly on `main` unless the user asks for a branch; later pushes need the user's go-ahead.
-- **Tests:** 565 passing (full suite takes about 2 minutes). Run: `.venv\Scripts\python -m pytest -q` (project-local venv; recreate with `python -m venv .venv` then `pip install -r requirements.txt` if missing).
-- **Last commit:** `75e10e5` (Task 6.4 fix round; Phase 6 complete). Git history was squashed to one base commit `3fef546`, so older hashes in the ledger no longer exist.
+- **Tests:** 600 passing (full suite takes about 2 minutes). Run: `.venv\Scripts\python -m pytest -q` (project-local venv; recreate with `python -m venv .venv` then `pip install -r requirements.txt` if missing).
+- **Last commit:** `162fea2` (Task 7.2 fix round; Phase 7 complete). Git history was squashed to one base commit `3fef546`, so older hashes in the ledger no longer exist.
 
 | Phase | Status |
 |---|---|
@@ -18,15 +18,17 @@ Last updated: 2026-12-03. Read this file first, then `docs/RULES.md`, then `docs
 | 4 Statutory and tax (4.1-4.6) | Done and reviewed |
 | 5 Attendance (5.1 manual service, 5.2 Excel import) | Done and reviewed |
 | 6 Workflow and adjustments (6.1 payroll service, 6.2 workflow/finalize, 6.3 adjustments, 6.4 delete-draft and history) | Done and reviewed |
-| 7–9 | Not started (reports and payslip, UI, go-live) |
+| 7 Reports and payslip (7.1 ReportService, 7.2 PayslipService PDF) | Done and reviewed |
+| 8–9 | Not started (user interface, go-live) |
 
 ## 2. Immediate next steps (in order)
 
-1. **Phase 7 onward** (reports and payslip, UI, go-live) per the plan file.
+1. **Phase 8 onward** (user interface, go-live) per the plan file.
 2. Duties handed forward from Phase 6 (all in `docs/superpowers/working-notes/ledger-snapshot.md`):
-   - **Reports (Phase 7):** adjustments are per field and do not cascade. Use `effective_value(net_pay)` alone OR component rows alone, never sum `net_pay_impact` over all rows (double counting, RULES 2.2). Derived columns: total_earnings, gross_salary, total_deductions, net_pay.
+   - **Reports (done in 7.1, rule for any new report):** adjustments are per field and do not cascade. Use `effective_value(net_pay)` alone OR component rows alone, never sum `net_pay_impact` over all rows (double counting, RULES 2.2). Derived columns: total_earnings, gross_salary, total_deductions, net_pay.
    - **UI (Phase 8):** enforce roles (HR_APPROVER may finalize and return to draft, SECURITY.md) and allow one writer at a time (audit/adjustment/payroll IDs use len+1 or max+1 read before the save, so concurrent writers could collide). Warn when both a component and a derived total are adjusted.
    - **Config (Phase 9):** finalize checks `verified_by`/`verified_at` only for the four statutory tables and the employee's salary rule, not for Settings rows (deferred M4). The real tables must be entered and verified by HR.
+   - **UI (Phase 8) also:** `ReportService.statutory_report` returns a final row with employee_id "TOTAL" (sentinel): slice it off or treat it specially. Payslips: `PayslipService(repo).render_payslip(payroll_id, out_dir)` writes to the `exports/` folder the UI passes in; currency prints as "PHP".
    - Draft payroll rows can be physically deleted (audited exception, `delete_draft`); nothing else is ever deleted.
 3. When all tasks are done: one whole-branch review (see section 5), then `superpowers:finishing-a-development-branch`.
 
