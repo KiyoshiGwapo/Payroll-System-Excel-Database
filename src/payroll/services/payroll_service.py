@@ -151,6 +151,16 @@ class PayrollService:
         return {c: getattr(result, c) for c in _RESULT_COLUMNS}
 
     # ---- public API ----------------------------------------------------
+    def recompute(self, payroll_id: str) -> PayrollResult:
+        """Fresh result for an existing row from current attendance, rule, tables and the
+        row's stored other_earnings/other_deductions. Read-only; excludes the row itself
+        from already_deducted. Works for any status (used by the workflow stale check)."""
+        row = self._payroll_row(payroll_id)
+        _, result = self._compute(row["employee_id"], period_from_id(row["period_id"]),
+                                  money(_num(row["other_earnings"])),
+                                  money(_num(row["other_deductions"])), payroll_id)
+        return result
+
     def create_draft(self, employee_id: str, period: Period, user: str) -> str:
         existing = self.repo.read_all("Payroll_Records")
         if any(r["employee_id"] == employee_id and r["period_id"] == period.period_id
