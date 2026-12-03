@@ -60,3 +60,4 @@ None right now.
 | 2026-12-02 | AI agent | Phase 2 done (subagent-driven: Sonnet built, Haiku reviewed): schema, init script, ExcelRepository with lock check, atomic save, backup, and immutability guard. 73 tests. |
 | 2026-12-02 | AI agent | Phase 3 done (Sonnet built, Haiku reviewed): models with strict row parsers, daily and monthly basic pay, premiums, late/undertime/absence deductions. 218 tests (includes special-holiday hours and proration boundary tests). |
 | 2026-12-02 | AI agent | Stopped mid-Phase 4 at the user's request. 4.1, 4.2 done; 4.3 implemented, review fix pending. Handoff written to docs/HANDOFF.md; working notes saved in docs/superpowers/working-notes/. 321 tests passing. |
+| 2026-12-03 | AI agent | Task 4.4 done: statutory_for_employee (per-employee SSS/PhilHealth/Pag-IBIG flags) in statutory_calc.py. 336 tests passing. |

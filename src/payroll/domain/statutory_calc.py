@@ -8,7 +8,7 @@ from decimal import Decimal
 
 from payroll.domain.models import Employee, SalaryRule
 from payroll.domain.money import money
-from payroll.domain.tables import PagibigTable, PhilHealthTable, SssTable
+from payroll.domain.tables import PagibigTable, PhilHealthTable, SssTable, Tables
 
 _ZERO = Decimal("0.00")
 
@@ -58,3 +58,17 @@ def pagibig_monthly(base: Decimal, table: PagibigTable, on: date,
     if custom_ee is not None and custom_ee > ee:
         ee = money(custom_ee)
     return Contribution(ee, er, _ZERO)
+
+
+def statutory_for_employee(emp: Employee, base: Decimal, tables: Tables,
+                           on: date) -> dict[str, Contribution]:
+    """Monthly SSS, PhilHealth and Pag-IBIG for one employee. A disabled flag gives
+    zero for that key, employer share included. Withholding tax is handled elsewhere."""
+    zero = Contribution(_ZERO, _ZERO, _ZERO)
+    return {
+        "sss": sss_monthly(base, tables.sss, on) if emp.sss_enabled else zero,
+        "philhealth": (philhealth_monthly(base, tables.philhealth, on)
+                       if emp.philhealth_enabled else zero),
+        "pagibig": (pagibig_monthly(base, tables.pagibig, on, emp.pagibig_custom_ee)
+                    if emp.pagibig_enabled else zero),
+    }
